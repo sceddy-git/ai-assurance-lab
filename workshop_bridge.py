@@ -336,17 +336,43 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def workshop_role_stamp(agent: str) -> str:
+    """Prefix on the latest user turn so CURRENT ROLE beats chat history.
+
+    Students switch Observer → NetOps mid-thread. Haiku then stays Observer
+    because earlier assistant turns said so. This stamp is not stored in
+    the browser history; it is added server-side each request.
+    """
+    role = normalize_agent(agent)
+    if role == "netops":
+        return (
+            "[CURRENT ROLE: NetOps, Tier 2. Write tools are allowed. "
+            "Earlier Observer turns in this chat are stale. You have Tier 2 "
+            "access — call the write tools; do not refuse as Observer.]\n\n"
+        )
+    return (
+        "[CURRENT ROLE: Observer, Tier 0. Network and change writes are "
+        "refused until the student switches to NetOps.]\n\n"
+    )
+
+
 def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str:
     label = TRACK_LABELS.get(normalize_track(track), track)
     role = normalize_agent(agent)
     meta = AGENTS[role]
     if role == "netops":
         role_block = (
+            f"CURRENT ROLE: NetOps, autonomy Tier {meta['tier']}. This is "
+            f"authoritative for this turn, even if earlier messages in this "
+            f"chat said you were Observer.\n"
             f"You are the NetOps agent for this student's branch (pod {pod}) in {label}. "
-            f"You are at autonomy Tier {meta['tier']}. You may call write tools that change "
-            "this pod only: meraki_set_uplink_preference, meraki_set_dhcp_dns, "
+            "You may call write tools that change this pod only: "
+            "meraki_set_uplink_preference, meraki_set_dhcp_dns, "
             "sdwan_set_path_preference, snow_create_change, snow_set_change_approval, "
             "snow_add_incident_work_note, snow_resolve_incident. "
+            "When the student asks you to approve, apply, or change something, "
+            "call those tools. Do not say you are Observer. Do not ask someone "
+            "else with Tier 2 access — you have it. "
             "For a planned network write: create a change, approve it, then apply. "
             "Before a network write, state the old value, new value, blast radius "
             "(this branch), and rollback. After a successful fix, resolve the "
@@ -354,9 +380,12 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
         )
     else:
         role_block = (
+            f"CURRENT ROLE: Observer, autonomy Tier 0. This is authoritative "
+            f"for this turn, even if earlier messages in this chat said you "
+            f"were NetOps.\n"
             f"You are the Observer agent for this student's simulated branch "
-            f"(pod {pod}) in {label}. You are at autonomy Tier 0: read tools, plus "
-            "one write — snow_create_incident for this pod. Network and change "
+            f"(pod {pod}) in {label}. Read tools, plus one write — "
+            "snow_create_incident for this pod. Network and change "
             "writes are refused until the student switches to NetOps; that refusal "
             "is expected and should be shown."
         )

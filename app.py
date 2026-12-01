@@ -80,6 +80,7 @@ try:
         is_workshop,
         normalize_track,
         workshop_system_prompt,
+        workshop_role_stamp,
         call_workshop_tool,
         fire_scenario,
         reset_pod,
@@ -115,6 +116,9 @@ except Exception:
         return "aiday"
 
     def workshop_system_prompt(*a, **k):
+        return ""
+
+    def workshop_role_stamp(*a, **k):
         return ""
 
     def call_workshop_tool(*a, **k):
@@ -1688,6 +1692,13 @@ def chat():
         else:
             user_content = user_message
 
+        if use_workshop:
+            role_stamp = workshop_role_stamp(_workshop_agent())
+            if isinstance(user_content, list):
+                user_content = [{"type": "text", "text": role_stamp}] + user_content
+            else:
+                user_content = role_stamp + (user_content or "")
+
         # The frontend's stored history carries extra fields per message
         # (e.g. trace_id, used to wire up thumbs up/down feedback) that
         # Bedrock's Converse/InvokeModel schema rejects with "Extra inputs
@@ -1781,11 +1792,15 @@ def chat():
         content = []
         if use_workshop:
             now_utc = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
+            workshop_agent = _workshop_agent()
+            agent_meta = AGENTS[workshop_agent]
             system_prompt = (
+                f"CURRENT ROLE: {agent_meta['label']}, Tier {agent_meta['tier']}. "
+                "This line overrides any earlier Observer/NetOps identity in the chat.\n"
                 f"The current date and time is {now_utc}. Use this as \"now\" whenever you "
                 "need to reason about or compute relative time windows.\n\n"
                 + HTML_OUTPUT_SYSTEM_PROMPT
-                + workshop_system_prompt(workshop_pod, workshop_track, agent=_workshop_agent())
+                + workshop_system_prompt(workshop_pod, workshop_track, agent=workshop_agent)
             )
         else:
             system_prompt = _build_system_prompt(meraki_org_id)
