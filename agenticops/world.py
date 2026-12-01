@@ -15,10 +15,13 @@ import os
 import random
 import time
 from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime, timezone
 from pathlib import Path
 
 STATE_DIR = Path(os.environ.get("AGENTICOPS_STATE_DIR", Path(__file__).resolve().parent.parent / "state"))
 ROUND_SECONDS = 300  # ThousandEyes rounds land every 5 minutes, as the guides assume
+# Start Lab backdates the fault so "last hour" is impaired and "hour before" is not.
+FAULT_LOOKBACK_SECONDS = 62 * 60
 
 # --------------------------------------------------------------------- paths
 #
@@ -83,6 +86,7 @@ class Pod:
     wireless: dict[str, float] = field(default_factory=lambda: dict(WIRELESS_BASELINE))
     faults: list[str] = field(default_factory=list)
     active_lab: str = ""  # student-started lab id, e.g. "1.3"; never shown as A/B/C
+    fault_at: float = 0.0  # unix time current faults began; 0 = none
 
     # ---------------------------------------------------------------- paths
 
@@ -123,7 +127,7 @@ class Pod:
 
         server_ms = self.app["server_time_ms"] * rng.uniform(0.95, 1.05)
         if self.app_flag_slow_db:
-            server_ms += 2000.0
+            server_ms += 3200.0
 
         error_rate = self.app["error_rate_pct"]
         failed = rng.uniform(0, 100) < max(loss_pct * 1.5, error_rate)
@@ -183,14 +187,20 @@ class Pod:
         )
         return out
 
-    def history(self, source: str = "pod", rounds: int = 12) -> list[dict[str, float | bool]]:
-        """Recent rounds. Pre-fault history is healthy by construction, because
-        faults live in the current state and history is recomputed from seed."""
+    def history(self, source: str = "pod", rounds: int = 24) -> list[dict[str, float | bool]]:
+        """Recent rounds. Rounds before fault_at are measured on a healthy
+        clone so last-hour vs hour-before actually changes when a lab starts."""
         now = time.time()
-        return [
-            self.measure(source, at=now - (rounds - i) * ROUND_SECONDS)
-            for i in range(rounds)
-        ]
+        out: list[dict[str, float | bool]] = []
+        for i in range(rounds):
+            at = now - (rounds - i) * ROUND_SECONDS
+            viewer = type(self)(n=self.n) if (self.fault_at and at < self.fault_at) else self
+            row = viewer.measure(source, at)
+            row["observed_at"] = datetime.fromtimestamp(at, tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            out.append(row)
+        return out
 
     # ------------------------------------------------------------ lifecycle
 

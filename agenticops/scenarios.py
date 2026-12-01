@@ -10,16 +10,18 @@ nothing, which is the point of Lab 2.4 stage 2.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
-from .world import HEALTHY_DNS, Pod
+from .world import FAULT_LOOKBACK_SECONDS, HEALTHY_DNS, Pod
 
 Mutator = Callable[[Pod], None]
 
 
 def _apply_a(pod: Pod) -> None:
     pod.segments["mx_wan1"]["loss_pct"] = 8.0
-    pod.segments["mx_wan1"]["latency_ms"] = 12.0 + 120.0
+    # Extra delay is large enough that branch checkout misses the 3s SLO.
+    pod.segments["mx_wan1"]["latency_ms"] = 12.0 + 3200.0
 
 
 def _clear_a(pod: Pod) -> None:
@@ -29,7 +31,7 @@ def _clear_a(pod: Pod) -> None:
 
 def _apply_b(pod: Pod) -> None:
     pod.app_flag_slow_db = True
-    pod.app["db_span_ms"] = 40.0 + 2000.0
+    pod.app["db_span_ms"] = 40.0 + 3200.0
 
 
 def _clear_b(pod: Pod) -> None:
@@ -39,7 +41,7 @@ def _clear_b(pod: Pod) -> None:
 
 def _apply_c(pod: Pod) -> None:
     pod.segments["edge1"]["loss_pct"] = 10.0
-    pod.segments["edge1"]["latency_ms"] = 8.0 + 45.0
+    pod.segments["edge1"]["latency_ms"] = 8.0 + 3200.0
 
 
 def _clear_c(pod: Pod) -> None:
@@ -98,11 +100,14 @@ class Scenario:
         self._apply(pod)
         if self.key not in pod.faults:
             pod.faults.append(self.key)
+        pod.fault_at = time.time() - FAULT_LOOKBACK_SECONDS
 
     def clear(self, pod: Pod) -> None:
         self._clear(pod)
         if self.key in pod.faults:
             pod.faults.remove(self.key)
+        if not pod.faults:
+            pod.fault_at = 0.0
 
 
 SCENARIOS: dict[str, Scenario] = {

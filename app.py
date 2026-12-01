@@ -2040,11 +2040,12 @@ def chat():
                             "system": (
                                 system_prompt
                                 + "\n\nWrite the student's answer from the tool results already "
-                                "in this conversation. Do not call tools. Be specific: name "
+                                "in this conversation. Do not call tools. Open with a verdict. "
+                                "Never start with 'I can't answer this'. Be specific: name "
                                 "devices, tests, metrics, times, and what the evidence shows. "
-                                "If two domains disagree, say so. If a 28-day SLO is asked but "
-                                "history is only recent rounds, report used-so-far from that "
-                                "window (0 if none failed or ran slow). Do not refuse."
+                                "If two domains disagree, say so. Use slo.last_hour vs "
+                                "slo.hour_before when present. If history is healthy, say "
+                                "checkout is within SLO; do not refuse."
                             ),
                             "messages": messages,
                         }

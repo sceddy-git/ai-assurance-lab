@@ -83,31 +83,38 @@ def get_detailed_test_results(aid: str, test_name: str, agent_name: str) -> dict
 
 
 @thousandeyes.tool()
-def get_test_history(aid: str, test_name: str, agent_name: str, rounds: int = 12) -> dict:
+def _slo_window(rows: list) -> dict:
+    failed = sum(1 for row in rows if not row.get("passed", False))
+    return {"rounds": len(rows), "ok": len(rows) - failed, "failed_or_slow": failed}
+
+
+def get_test_history(aid: str, test_name: str, agent_name: str, rounds: int = 24) -> dict:
     """Recent rounds, for comparing the last hour with the hour before."""
     pod = _pod_from_scope(aid)
     source = "pod" if agent_name.startswith(f"pod{pod.n}") else "cloud"
     try:
-        n = int(rounds or 12)
+        n = int(rounds or 24)
     except (TypeError, ValueError):
-        n = 12
+        n = 24
     n = max(1, min(n, 48))
     rows = pod.history(source, n)
-    failed_or_slow = sum(1 for row in rows if not row.get("passed", False))
+    slo = {
+        "under_ms": 3000,
+        "all": _slo_window(rows),
+        "note": (
+            "5-minute rounds. With 24 rounds, last_hour is the newest 12 and "
+            "hour_before is the 12 before that. failed_or_slow is budget used "
+            "in that window."
+        ),
+    }
+    if len(rows) >= 24:
+        slo["hour_before"] = _slo_window(rows[:12])
+        slo["last_hour"] = _slo_window(rows[-12:])
     return {
         "testName": test_name,
         "agentName": agent_name,
         "rounds": rows,
-        "slo": {
-            "under_ms": 3000,
-            "rounds_in_window": len(rows),
-            "ok": len(rows) - failed_or_slow,
-            "failed_or_slow": failed_or_slow,
-            "note": (
-                "History is this window only, not 28 days. "
-                "failed_or_slow is error-budget consumed in this window."
-            ),
-        },
+        "slo": slo,
     }
 
 
@@ -292,7 +299,7 @@ def apm_service_latency(namespace: str) -> dict:
             {"service": "web", "p95LatencyMs": 60.0, "errorRatePercent": 0.0},
             {
                 "service": "checkout",
-                "p95LatencyMs": round(pod.app["server_time_ms"] + (2000.0 if pod.app_flag_slow_db else 0.0), 1),
+                "p95LatencyMs": round(pod.app["server_time_ms"] + (3200.0 if pod.app_flag_slow_db else 0.0), 1),
                 "errorRatePercent": pod.app["error_rate_pct"],
             },
         ],
