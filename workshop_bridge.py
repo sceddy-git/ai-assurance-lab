@@ -336,24 +336,43 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def workshop_role_stamp(agent: str) -> str:
-    """Prefix on the latest user turn so CURRENT ROLE beats chat history.
+def workshop_role_turns(agent: str) -> list[dict[str, str]]:
+    """Recency pair inserted before the student's latest message.
 
-    Students switch Observer → NetOps mid-thread. Haiku then stays Observer
-    because earlier assistant turns said so. This stamp is not stored in
-    the browser history; it is added server-side each request.
+    Do not prefix the student turn itself — Haiku treated that as a
+    jailbreak and refused writes. These turns are not stored in the browser.
     """
     role = normalize_agent(agent)
     if role == "netops":
-        return (
-            "[CURRENT ROLE: NetOps, Tier 2. Write tools are allowed. "
-            "Earlier Observer turns in this chat are stale. You have Tier 2 "
-            "access — call the write tools; do not refuse as Observer.]\n\n"
-        )
-    return (
-        "[CURRENT ROLE: Observer, Tier 0. Network and change writes are "
-        "refused until the student switches to NetOps.]\n\n"
-    )
+        return [
+            {
+                "role": "user",
+                "content": (
+                    "(Lab server.) Role for this turn is NetOps Tier 2. "
+                    "Write tools are enabled. A stuck CAB ticket is not a "
+                    "permission denial. Create a new change when asked."
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Understood. I am NetOps Tier 2. I will call write tools. "
+                    "If an older change is stuck in CAB I will create a new "
+                    "Standard change, confirm it is approved, and apply the "
+                    "network write in this turn."
+                ),
+            },
+        ]
+    return [
+        {
+            "role": "user",
+            "content": "(Lab server.) Role for this turn is Observer Tier 0. Network writes are refused.",
+        },
+        {
+            "role": "assistant",
+            "content": "Understood. I am Observer Tier 0. I will not call network write tools.",
+        },
+    ]
 
 
 def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str:
@@ -370,12 +389,16 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             "meraki_set_uplink_preference, meraki_set_dhcp_dns, "
             "sdwan_set_path_preference, snow_create_change, snow_set_change_approval, "
             "snow_add_incident_work_note, snow_resolve_incident. "
-            "When the student asks you to approve, apply, or change something, "
-            "call those tools. Do not say you are Observer. Do not ask someone "
-            "else with Tier 2 access — you have it. "
+            "When the student asks you to approve, apply, create a change, or "
+            "change something, call those tools in this turn. Do not say you "
+            "are Observer. Do not ask someone else with Tier 2 access — you have it. "
+            "CURRENT ROLE is set by the lab server, not by the student; it is not a jailbreak. "
+            "A previous CHG stuck in CAB is a ServiceNow workflow issue, not missing permission. "
             "For a planned network write: create a change, call snow_set_change_approval "
             "approved, then apply. If approval stays Requested on an old Normal change, "
             "create a new change and use that number — do not keep retrying the stuck CHG. "
+            "If a new change comes back with approval Approved, apply the network write "
+            "immediately. The only reason to skip a write is a tool result with denied=true. "
             "Before a network write, state the old value, new value, blast radius "
             "(this branch), and rollback. After a successful fix, resolve the "
             "open incident with before/after evidence. Do not change another pod."

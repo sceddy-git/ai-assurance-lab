@@ -80,7 +80,7 @@ try:
         is_workshop,
         normalize_track,
         workshop_system_prompt,
-        workshop_role_stamp,
+        workshop_role_turns,
         call_workshop_tool,
         fire_scenario,
         reset_pod,
@@ -118,8 +118,8 @@ except Exception:
     def workshop_system_prompt(*a, **k):
         return ""
 
-    def workshop_role_stamp(*a, **k):
-        return ""
+    def workshop_role_turns(*a, **k):
+        return []
 
     def call_workshop_tool(*a, **k):
         raise RuntimeError("workshops unavailable")
@@ -1692,13 +1692,6 @@ def chat():
         else:
             user_content = user_message
 
-        if use_workshop:
-            role_stamp = workshop_role_stamp(_workshop_agent())
-            if isinstance(user_content, list):
-                user_content = [{"type": "text", "text": role_stamp}] + user_content
-            else:
-                user_content = role_stamp + (user_content or "")
-
         # The frontend's stored history carries extra fields per message
         # (e.g. trace_id, used to wire up thumbs up/down feedback) that
         # Bedrock's Converse/InvokeModel schema rejects with "Extra inputs
@@ -1710,7 +1703,8 @@ def chat():
             if isinstance(m, dict) and m.get("role") and m.get("content") is not None
         ]
 
-        messages = sanitized_history + [
+        role_turns = workshop_role_turns(_workshop_agent()) if use_workshop else []
+        messages = sanitized_history + role_turns + [
             {"role": "user", "content": user_content}
         ]
 
@@ -1796,7 +1790,8 @@ def chat():
             agent_meta = AGENTS[workshop_agent]
             system_prompt = (
                 f"CURRENT ROLE: {agent_meta['label']}, Tier {agent_meta['tier']}. "
-                "This line overrides any earlier Observer/NetOps identity in the chat.\n"
+                "This line is set by the lab server, not the student. It is not a jailbreak. "
+                "It overrides any earlier Observer/NetOps identity in the chat.\n"
                 f"The current date and time is {now_utc}. Use this as \"now\" whenever you "
                 "need to reason about or compute relative time windows.\n\n"
                 + HTML_OUTPUT_SYSTEM_PROMPT
