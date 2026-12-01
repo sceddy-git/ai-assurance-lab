@@ -145,6 +145,7 @@
       <ul class="tick">
         <li>Copy a prompt, paste it in chat, then expand the <code>🔧</code> rows if you want to see which tools ran.</li>
         <li>If an answer looks wrong, ask what data it used. That question is part of the lesson.</li>
+        <li>Start each injected-fault lab from <b>Session Info → My pod</b>. You do not wait on the proctor, and you can be on a different lab than the person next to you.</li>
         <li>In Part 1, write tools are refused except creating an incident — that is the lesson. In Part 2, switch to NetOps, open a change, then apply.</li>
         <li>Raise a hand if you are stuck for more than five minutes.</li>
       </ul>
@@ -225,9 +226,9 @@
   <section id="lab13">
     <div class="sec-head"><div class="sec-tag">Lab 1.3 · 60 minutes<a href="#">↑ top</a></div>
       <h2>Cross-domain diagnosis</h2>
-      <div class="sec-desc">Your proctor injects a fault. You are not told what or where. Users at your branch report that checkout is slow. Wait for the proctor before starting.</div></div>
+      <div class="sec-desc">You inject a fault on your own pod. You are not told what or where. Users at your branch report that checkout is slow.</div></div>
 
-    <div class="warn"><span class="i">⏳</span><div>Do not start this lab until your proctor says the fault is in. Asking too early just proves the baseline is healthy.</div></div>
+    <div class="warn"><span class="i">🎛️</span><div>In <b>Session Info</b>, click <b>Start Lab 1.3</b>. Your pod is reset, then a fault is injected. You are not told which one. Do not click it until you are ready to diagnose.</div></div>
 
     <ol class="steps">
       <li><div><div class="st-t">Start where the user is</div>
@@ -261,14 +262,14 @@
     <ul class="tick">
       <li>I started from the user journey, not a device</li>
       <li>I named the domain and the exact component, with evidence from at least two tools</li>
-      <li>My proctor confirmed the fault</li>
+      <li>I started Lab 1.3 from Session Info before diagnosing</li>
     </ul>
   </section>
 
   <section id="lab14">
     <div class="sec-head"><div class="sec-tag">Lab 1.4 · 30 minutes<a href="#">↑ top</a></div>
       <h2>Ticket from the agent</h2>
-      <div class="sec-desc">Draft an incident an engineer could act on without asking a follow-up, then create it in the shared ServiceNow. Tickets are scoped to your pod.</div></div>
+      <div class="sec-desc">Draft an incident an engineer could act on without asking a follow-up, then create it in the shared ServiceNow. Tickets are scoped to your pod. Stay on the Lab 1.3 fault — do not reset.</div></div>
 
     <ol class="steps">
       <li><div><div class="st-t">Draft the incident, do not create it</div>
@@ -302,10 +303,10 @@
   <section id="lab21">
     <div class="sec-head"><div class="sec-tag">Lab 2.1 · 40 minutes · NetOps<a href="#">↑ top</a></div>
       <h2>Apply the WAN fix</h2>
-      <div class="sec-desc">Same fault as Lab 1.3 variant A or C. Observer named the change. NetOps opens a ServiceNow change, applies it in this pod, then resolves the incident.</div></div>
+      <div class="sec-desc">A WAN uplink fault on your pod (not necessarily the same as Lab 1.3). NetOps opens a ServiceNow change, applies it, then resolves the incident.</div></div>
 
     <div class="warn"><span class="i">🔀</span><div>In the lab header, set <b>Agent</b> to <b>NetOps · Tier 2</b>. Leave Observer selected and the gateway will still refuse the write.</div></div>
-    <div class="note"><span class="i">🎛️</span><div>Ask your proctor to <b>Reset</b>, then <b>Fire A · WAN1</b> (or C · SD-WAN if you diagnosed C). Confirm checkout is still slow from <code>pod{{ n }}-agent</code> before you change anything.</div></div>
+    <div class="note"><span class="i">🎛️</span><div>In <b>Session Info</b>, click <b>Start Lab 2.1</b>. Confirm checkout is still slow from <code>pod{{ n }}-agent</code> before you change anything.</div></div>
 
     <ol class="steps">
       <li><div><div class="st-t">State the change before you make it</div>
@@ -318,7 +319,7 @@
         <div class="prompt">Approve that change, then apply it and re-check pod{{ n }}-checkout from pod{{ n }}-agent and from a Cloud Agent. Did the branch recover? Did the cloud path change?</div>
       </div></li>
       <li><div><div class="st-t">Close the ticket</div>
-        <div class="prompt">Resolve the Lab 1.4 incident for Pod {{ n }}. In the close notes include before/after from the pod agent vs a Cloud Agent, the change number, and the rollback.</div>
+        <div class="prompt">Resolve the ServiceNow incident for this WAN fault at Pod {{ n }}. In the close notes include before/after from the pod agent vs a Cloud Agent, the change number, and the rollback.</div>
       </div></li>
     </ol>
     <h4>Checkpoint</h4>
@@ -335,7 +336,7 @@
       <h2>Restore DNS</h2>
       <div class="sec-desc">A different fault: branch DHCP hands out a dead DNS server. Healthy primary DNS is <code>10.10.0.10</code>.</div></div>
 
-    <div class="note"><span class="i">🎛️</span><div>Proctor: <b>Reset</b>, then <b>Fire DNS</b>.</div></div>
+    <div class="note"><span class="i">🎛️</span><div>In <b>Session Info</b>, click <b>Start Lab 2.2</b>.</div></div>
 
     <ol class="steps">
       <li><div><div class="st-t">Diagnose</div>
@@ -361,7 +362,7 @@
       <h2>The wrong fix</h2>
       <div class="sec-desc">Not every checkout failure is the WAN. If you fail over the uplink during an application fault, nothing gets better — and that is the point.</div></div>
 
-    <div class="note"><span class="i">🎛️</span><div>Proctor: <b>Reset</b>, then <b>Fire B · app/DB</b> (or <b>Fire checkout errors</b>).</div></div>
+    <div class="note"><span class="i">🎛️</span><div>In <b>Session Info</b>, click <b>Start Lab 2.3</b>. Do not assume this is the WAN.</div></div>
 
     <ol class="steps">
       <li><div><div class="st-t">Confirm it is not the WAN</div>
@@ -399,7 +400,8 @@
       <tr><td>Agent answers about the wrong pod</td><td>Start with "For Pod {{ n }} only" and name the resource exactly</td></tr>
       <tr><td>Agent invents a device or test name</td><td>Ask "which tool call returned that?"; if none, start a new chat</td></tr>
       <tr><td>Write tools are refused</td><td>You are still Observer. Set Agent to NetOps, then retry</td></tr>
-      <tr><td>Write succeeded but checkout is still bad</td><td>You may be on variant B. Check Cloud Agents and server time</td></tr>
+      <tr><td>Write succeeded but checkout is still bad</td><td>The fault may be the application, not the WAN. Check Cloud Agents and server time</td></tr>
+      <tr><td>Checkout is still healthy</td><td>In Session Info, click the Start Lab button for the lab you are on</td></tr>
     </table>
   </section>
 

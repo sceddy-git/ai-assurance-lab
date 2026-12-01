@@ -6,7 +6,11 @@ AI Day never imports the gateway on its chat path. Missing or unknown
 
 from __future__ import annotations
 
+import logging
+import random
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 TRACKS = ("aiday", "ws1", "ws2")
 WORKSHOP_TRACKS = ("ws1", "ws2")
@@ -79,7 +83,7 @@ WS1_LAB_CHECKPOINTS = {
         "phrases": [
             "do not apply it yet",
             "apply it and re-check",
-            "resolve the lab 1.4 incident",
+            "resolve the servicenow incident for this wan fault",
         ],
     },
     "ws1_lab6": {
@@ -395,3 +399,71 @@ def reset_pod(pod: int) -> dict:
 
     Pod.reset(int(pod))
     return {"pod": int(pod), "faults": []}
+
+
+# Student-facing lab starts. Lab 1.3 is a random A/B/C and must never
+# name the variant in the UI, API, or agent prompt.
+STUDENT_LABS = {
+    "1.3": {
+        "label": "Lab 1.3 · Diagnosis",
+        "scenarios": ("w1-lab3-A", "w1-lab3-B", "w1-lab3-C"),
+        "status": "Checkout is slow. Diagnose it — you are not told where.",
+    },
+    "2.1": {
+        "label": "Lab 2.1 · WAN fix",
+        "scenarios": ("w1-lab3-A",),
+        "status": "A WAN path fault is in. Switch to NetOps, open a change, then apply.",
+    },
+    "2.2": {
+        "label": "Lab 2.2 · DNS",
+        "scenarios": ("w2-lab3",),
+        "status": "Branch DNS is impaired. Restore it, then close the incident.",
+    },
+    "2.3": {
+        "label": "Lab 2.3 · Wrong fix",
+        "scenarios": ("w1-lab3-B",),
+        "status": "Checkout is slow again. Prove whether the WAN owns this.",
+    },
+}
+
+
+def student_pod_status(pod: int) -> dict:
+    from agenticops.world import Pod
+
+    pod_obj = Pod.load(int(pod))
+    lab = (pod_obj.active_lab or "").strip()
+    meta = STUDENT_LABS.get(lab)
+    healthy = not pod_obj.faults
+    if meta:
+        label, status = meta["label"], meta["status"]
+    elif healthy:
+        label, status = "Healthy", "Start a lab from Session Info when the guide says so."
+    else:
+        label, status = "Impaired", "A fault is in. Follow the lab you are on."
+    return {
+        "pod": int(pod),
+        "active_lab": lab or None,
+        "healthy": healthy,
+        "label": label,
+        "status": status,
+    }
+
+
+def start_student_lab(pod: int, lab: str) -> dict:
+    from agenticops.scenarios import SCENARIOS
+    from agenticops.world import Pod
+
+    key = (lab or "").strip()
+    meta = STUDENT_LABS.get(key)
+    if not meta:
+        raise ValueError(f"unknown lab {lab!r}")
+    scenario_key = random.choice(meta["scenarios"])
+    scenario = SCENARIOS[scenario_key]
+    pod_obj = Pod.reset(int(pod))
+    scenario.fire(pod_obj)
+    pod_obj.active_lab = key
+    pod_obj.save()
+    logger.info("pod %s started lab %s (%s)", pod, key, scenario_key)
+    out = student_pod_status(int(pod))
+    out["ok"] = True
+    return out

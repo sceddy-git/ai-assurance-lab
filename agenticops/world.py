@@ -14,7 +14,7 @@ import json
 import os
 import random
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 STATE_DIR = Path(os.environ.get("AGENTICOPS_STATE_DIR", Path(__file__).resolve().parent.parent / "state"))
@@ -82,6 +82,7 @@ class Pod:
     app: dict[str, float] = field(default_factory=lambda: dict(APP_BASELINE))
     wireless: dict[str, float] = field(default_factory=lambda: dict(WIRELESS_BASELINE))
     faults: list[str] = field(default_factory=list)
+    active_lab: str = ""  # student-started lab id, e.g. "1.3"; never shown as A/B/C
 
     # ---------------------------------------------------------------- paths
 
@@ -205,7 +206,11 @@ class Pod:
             pod = cls(n=n)
             pod.save()
             return pod
-        return cls(**json.loads(path.read_text()))
+        data = json.loads(path.read_text())
+        allowed = {item.name for item in fields(cls)}
+        data = {key: value for key, value in data.items() if key in allowed}
+        data["n"] = n
+        return cls(**data)
 
     @classmethod
     def reset(cls, n: int) -> "Pod":

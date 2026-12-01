@@ -337,8 +337,9 @@
                     if (workshop) {
                         html += `
                             <div class="warn-box">
-                                <b>Workshop controller.</b> These fire the simulated scenario on every
-                                enrolled pod. Students keep the same login.
+                                <b>Workshop controller.</b> Optional. Students start labs on their own
+                                pod from Session Info. These buttons fire the same scenario on every
+                                enrolled pod and override that pacing.
                             </div>
                             <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-A')">Fire A · WAN1</button>
                             <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-B')">Fire B · app/DB</button>

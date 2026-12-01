@@ -83,6 +83,8 @@ try:
         call_workshop_tool,
         fire_scenario,
         reset_pod,
+        start_student_lab,
+        student_pod_status,
         normalize_agent,
     )
 except Exception:
@@ -122,6 +124,12 @@ except Exception:
         raise RuntimeError("workshops unavailable")
 
     def reset_pod(*a, **k):
+        raise RuntimeError("workshops unavailable")
+
+    def start_student_lab(*a, **k):
+        raise RuntimeError("workshops unavailable")
+
+    def student_pod_status(*a, **k):
         raise RuntimeError("workshops unavailable")
 
     def normalize_agent(raw=None):
@@ -1365,6 +1373,69 @@ def api_workshop_tickets():
     except Exception:
         logger.exception("workshop tickets lookup failed")
         return jsonify({'configured': False, 'incidents': [], 'changes': [], 'error': 'ServiceNow lookup failed'})
+
+
+def _workshop_own_pod():
+    """(track, pod, error_response). Students may only mutate their own pod."""
+    track, pod = _student_track_and_pod()
+    if not is_workshop(track) or not _workshops_enabled():
+        return track, pod, (jsonify({'error': 'This action is only available in a workshop.'}), 403)
+    if pod is None:
+        return track, pod, (jsonify({'error': 'No pod is assigned yet.'}), 400)
+    return track, pod, None
+
+
+@app.route('/api/workshop/pod')
+@login_required
+def api_workshop_pod():
+    """Student-facing pod status. Does not name A/B/C variants."""
+    track, pod, err = _workshop_own_pod()
+    if err:
+        return err
+    try:
+        return jsonify(student_pod_status(int(pod)))
+    except Exception:
+        logger.exception("workshop pod status failed")
+        return jsonify({'error': 'Could not load pod status'}), 500
+
+
+@app.route('/api/workshop/start-lab', methods=['POST'])
+@login_required
+def api_workshop_start_lab():
+    """Reset this student's pod and start one lab. Lab 1.3 is a random variant."""
+    _track, pod, err = _workshop_own_pod()
+    if err:
+        return err
+    lab = str((request.get_json(silent=True) or {}).get('lab') or '').strip()
+    try:
+        payload = start_student_lab(int(pod), lab)
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except Exception:
+        logger.exception("workshop start-lab failed")
+        return jsonify({'error': 'Could not start that lab'}), 500
+    logger.info(
+        "User %s started lab %s on pod %s",
+        session.get('user_email'), lab, pod,
+    )
+    return jsonify(payload)
+
+
+@app.route('/api/workshop/reset', methods=['POST'])
+@login_required
+def api_workshop_reset_mine():
+    """Reset this student's pod to a healthy baseline."""
+    _track, pod, err = _workshop_own_pod()
+    if err:
+        return err
+    try:
+        reset_pod(int(pod))
+        payload = student_pod_status(int(pod))
+    except Exception:
+        logger.exception("workshop student reset failed")
+        return jsonify({'error': 'Could not reset this pod'}), 500
+    logger.info("User %s reset pod %s", session.get('user_email'), pod)
+    return jsonify(payload)
 
 
 @app.route('/api/workshop/agent', methods=['POST'])
