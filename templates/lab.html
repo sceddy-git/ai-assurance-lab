@@ -1171,7 +1171,7 @@
                             <span>Application</span>
                         </div>
                         <div class="service-item">
-                            <span class="status-dot connected"></span>
+                            <span class="status-dot {% if servicenow_configured %}connected{% else %}disconnected{% endif %}" id="snow-status-dot"></span>
                             <span>ServiceNow</span>
                         </div>
                         {% else %}
@@ -1284,6 +1284,10 @@
                     <div class="info-section">
                         <div class="info-title">Agent</div>
                         <div class="info-value">{{ agent_label }} · {{ agent_subtitle }}</div>
+                    </div>
+                    <div class="info-section">
+                        <div class="info-title">ServiceNow</div>
+                        <div class="info-value" id="snow-ticket-status">Loading tickets…</div>
                     </div>
                     {% endif %}
 
@@ -1738,8 +1742,48 @@
         })();
 
         // Load credential status on page load
+        function snowLink(rec) {
+            if (!rec || !rec.number) return '';
+            const href = rec.url || '';
+            const label = rec.number + (rec.state ? ' · ' + rec.state : '');
+            if (!href) return label;
+            return `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
+        }
+
+        async function loadWorkshopTickets() {
+            if (!SESSION_IS_WORKSHOP) return;
+            const el = document.getElementById('snow-ticket-status');
+            const dot = document.getElementById('snow-status-dot');
+            if (!el) return;
+            try {
+                const response = await fetch('/api/workshop/tickets');
+                const data = await response.json();
+                if (dot) {
+                    dot.classList.remove('loading', 'connected', 'disconnected');
+                    dot.classList.add(data.configured && !data.incident_error && !data.change_error ? 'connected' : 'disconnected');
+                }
+                if (!data.configured) {
+                    el.textContent = 'Not connected';
+                    return;
+                }
+                const inc = (data.incidents || [])[0];
+                const chg = (data.changes || [])[0];
+                const parts = [];
+                if (inc) parts.push('INC ' + snowLink(inc));
+                if (chg) parts.push('CHG ' + snowLink(chg));
+                el.innerHTML = parts.length ? parts.join('<br>') : 'No tickets yet for this pod';
+            } catch (error) {
+                el.textContent = 'Could not load tickets';
+                if (dot) {
+                    dot.classList.remove('loading', 'connected');
+                    dot.classList.add('disconnected');
+                }
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             loadCredentialStatus();
+            loadWorkshopTickets();
             checkAdminAccess();
             loadMyProgress();
             messageInput.focus();
@@ -2533,6 +2577,7 @@
 
                 // Reload credential status (may have changed)
                 loadCredentialStatus();
+                loadWorkshopTickets();
 
                 // Update the token usage badge from this turn's response
                 // directly (no extra request needed - see tokens_used_total).

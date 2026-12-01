@@ -77,7 +77,9 @@ WS1_LAB_CHECKPOINTS = {
         "label": "Lab 2.1: Apply the WAN fix",
         "tier": "core",
         "phrases": [
+            "do not apply it yet",
             "apply it and re-check",
+            "resolve the lab 1.4 incident",
         ],
     },
     "ws1_lab6": {
@@ -87,6 +89,7 @@ WS1_LAB_CHECKPOINTS = {
         "phrases": [
             "branch clients at pod",
             "show dhcp dns before and after the change",
+            "resolve or update the incident for this dns",
         ],
     },
     "ws1_lab7": {
@@ -95,6 +98,7 @@ WS1_LAB_CHECKPOINTS = {
         "tier": "core",
         "phrases": [
             "whether checkout recovered and why",
+            "create a follow-up servicenow incident for the application",
         ],
     },
 }
@@ -295,6 +299,31 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
             "required": ["number", "approval"],
         },
     },
+    {
+        "name": "snow_add_incident_work_note",
+        "description": "WRITE, Tier 2. Add a work note to this pod's ServiceNow incident.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "work_note": {"type": "string"},
+                "number": {"type": "string", "description": "INC number, optional if only one is open"},
+            },
+            "required": ["work_note"],
+        },
+    },
+    {
+        "name": "snow_resolve_incident",
+        "description": "WRITE, Tier 2. Resolve this pod's ServiceNow incident. close_notes must include evidence.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "close_notes": {"type": "string"},
+                "number": {"type": "string"},
+                "close_code": {"type": "string"},
+            },
+            "required": ["close_notes"],
+        },
+    },
 ]
 
 
@@ -307,10 +336,12 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             f"You are the NetOps agent for this student's branch (pod {pod}) in {label}. "
             f"You are at autonomy Tier {meta['tier']}. You may call write tools that change "
             "this pod only: meraki_set_uplink_preference, meraki_set_dhcp_dns, "
-            "sdwan_set_path_preference, snow_create_change, snow_set_change_approval. "
+            "sdwan_set_path_preference, snow_create_change, snow_set_change_approval, "
+            "snow_add_incident_work_note, snow_resolve_incident. "
+            "For a planned network write: create a change, approve it, then apply. "
             "Before a network write, state the old value, new value, blast radius "
-            "(this branch), and rollback. After a write, re-check checkout from the "
-            "pod agent. Do not change another pod."
+            "(this branch), and rollback. After a successful fix, resolve the "
+            "open incident with before/after evidence. Do not change another pod."
         )
     else:
         role_block = (

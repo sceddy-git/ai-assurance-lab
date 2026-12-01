@@ -1290,6 +1290,7 @@ def lab():
         agent=_workshop_agent(),
         agent_label=AGENTS[_workshop_agent()]["label"],
         agent_subtitle=AGENTS[_workshop_agent()]["subtitle"],
+        servicenow_configured=_workshop_servicenow_status()[0] if is_workshop(track) else False,
     )
 
 
@@ -1337,6 +1338,33 @@ def api_proctor_track():
         'track_title': TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
         'pod': pod,
     })
+
+
+def _workshop_servicenow_status():
+    """(configured, instance_url). Fail closed; never returns credentials."""
+    try:
+        from agenticops.servicenow import configured, public_base_url
+        return bool(configured()), public_base_url() or ""
+    except Exception:
+        return False, ""
+
+
+@app.route('/api/workshop/tickets')
+@login_required
+def api_workshop_tickets():
+    """Latest ServiceNow incidents and changes for this student's pod."""
+    track, pod = _student_track_and_pod()
+    if not is_workshop(track) or not _workshops_enabled():
+        return jsonify({'error': 'Tickets are only available in a workshop.'}), 403
+    if pod is None:
+        return jsonify({'configured': False, 'incidents': [], 'changes': []})
+    try:
+        from agenticops.servicenow import list_pod_tickets
+        payload = list_pod_tickets(f"pod{int(pod)}")
+        return jsonify(payload)
+    except Exception:
+        logger.exception("workshop tickets lookup failed")
+        return jsonify({'configured': False, 'incidents': [], 'changes': [], 'error': 'ServiceNow lookup failed'})
 
 
 @app.route('/api/workshop/agent', methods=['POST'])
@@ -1832,6 +1860,8 @@ def chat():
                                     "snow_create_incident": "servicenow", "snow_get_incident": "servicenow",
                                     "snow_create_change": "servicenow", "snow_get_change": "servicenow",
                                     "snow_set_change_approval": "servicenow",
+                                    "snow_add_incident_work_note": "servicenow",
+                                    "snow_resolve_incident": "servicenow",
                                 }.get(tool_name)
                                 if tool_module:
                                     modules_used.add(tool_module)

@@ -44,6 +44,17 @@ def _password() -> str:
     return os.getenv("SERVICENOW_PASSWORD") or ""
 
 
+def public_base_url() -> str:
+    """Instance URL for student links. Never includes credentials."""
+    return _base_url()
+
+
+def record_url(table: str, number: str) -> str:
+    if not public_base_url() or not number:
+        return ""
+    return f"{public_base_url()}/{table}.do?sysparm_query=number={quote(number, safe='')}"
+
+
 def _assignment_group() -> str:
     return (os.getenv("SERVICENOW_ASSIGNMENT_GROUP") or "AgenticOps Lab").strip()
 
@@ -228,7 +239,20 @@ def _record(row: dict[str, Any]) -> dict[str, Any]:
         "assignment_group": _val("assignment_group"),
         "correlation_id": _val("correlation_id"),
         "sys_created_on": _val("sys_created_on"),
+        "url": record_url(
+            "change_request" if _val("number").upper().startswith("CHG") else "incident",
+            _val("number"),
+        ),
     }
+
+
+def _first_record(found: dict[str, Any], key: str) -> Optional[dict[str, Any]]:
+    if found.get(key[:-1] if key.endswith("s") else key):
+        single = found.get("incident") or found.get("change")
+        if single:
+            return single
+    rows = found.get(key) or []
+    return rows[0] if rows else None
 
 
 def snow_create_incident(
@@ -269,7 +293,7 @@ def snow_get_incident(pod: str, number: str = "", sys_id: str = "") -> dict[str,
         if record.get("correlation_id") != pod:
             return {"error": f"incident is not in {pod}", "configured": True}
         return {"ok": True, "incident": record, "configured": True}
-    query = f"correlation_id={pod}"
+    query = f"correlation_id={pod}^ORDERBYDESCsys_created_on"
     if number:
         query = f"number={number}^correlation_id={pod}"
     out = _request(
@@ -322,7 +346,7 @@ def snow_get_change(pod: str, number: str = "", sys_id: str = "") -> dict[str, A
         if record.get("correlation_id") != pod:
             return {"error": f"change is not in {pod}", "configured": True}
         return {"ok": True, "change": record, "configured": True}
-    query = f"correlation_id={pod}"
+    query = f"correlation_id={pod}^ORDERBYDESCsys_created_on"
     if number:
         query = f"number={number}^correlation_id={pod}"
     out = _request(
@@ -365,3 +389,83 @@ def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, 
     if out.get("error"):
         return out
     return {"ok": True, "change": _record(out.get("result") or {}), "configured": True}
+
+
+def snow_add_incident_work_note(pod: str, work_note: str, number: str = "") -> dict[str, Any]:
+    """NetOps (tier 2). Append a work note on this pod's incident."""
+    found = snow_get_incident(pod, number=number)
+    if found.get("error"):
+        return found
+    row = _first_record(found, "incidents")
+    if not row or not row.get("sys_id"):
+        return {"error": f"no incident in {pod}", "configured": True}
+    note = (work_note or "").strip()
+    if not note:
+        return {"error": "work_note is required"}
+    out = _request(
+        "PATCH",
+        "incident",
+        sys_id=row["sys_id"],
+        params={"sysparm_input_display_value": "true"},
+        body={"work_notes": note},
+    )
+    if out.get("error"):
+        return out
+    return {"ok": True, "incident": _record(out.get("result") or {}), "configured": True}
+
+
+def snow_resolve_incident(
+    pod: str,
+    close_notes: str,
+    number: str = "",
+    close_code: str = "Solved (Permanently)",
+) -> dict[str, Any]:
+    """NetOps (tier 2). Resolve this pod's incident with evidence in close notes."""
+    found = snow_get_incident(pod, number=number)
+    if found.get("error"):
+        return found
+    row = _first_record(found, "incidents")
+    if not row or not row.get("sys_id"):
+        return {"error": f"no incident in {pod}", "configured": True}
+    notes = (close_notes or "").strip()
+    if not notes:
+        return {"error": "close_notes are required"}
+    out = _request(
+        "PATCH",
+        "incident",
+        sys_id=row["sys_id"],
+        params={"sysparm_input_display_value": "true"},
+        body={
+            "state": "6",
+            "close_code": close_code,
+            "close_notes": notes,
+            "work_notes": notes,
+        },
+    )
+    if out.get("error"):
+        out = _request(
+            "PATCH",
+            "incident",
+            sys_id=row["sys_id"],
+            params={"sysparm_input_display_value": "true"},
+            body={"state": "6", "close_notes": notes, "work_notes": notes},
+        )
+        if out.get("error"):
+            return out
+    return {"ok": True, "incident": _record(out.get("result") or {}), "configured": True}
+
+
+def list_pod_tickets(pod: str) -> dict[str, Any]:
+    """Student sidebar: latest incidents and changes for this pod."""
+    if not configured():
+        return {"configured": False, "instance": "", "incidents": [], "changes": []}
+    incidents = snow_get_incident(pod)
+    changes = snow_get_change(pod)
+    return {
+        "configured": True,
+        "instance": public_base_url(),
+        "incidents": incidents.get("incidents") or [],
+        "changes": changes.get("changes") or [],
+        "incident_error": incidents.get("error"),
+        "change_error": changes.get("error"),
+    }

@@ -72,6 +72,8 @@ TOOL_ROUTES: dict[str, str] = {
     "snow_create_change": "servicenow",
     "snow_get_change": "servicenow",
     "snow_set_change_approval": "servicenow",
+    "snow_add_incident_work_note": "servicenow",
+    "snow_resolve_incident": "servicenow",
 }
 
 # Tier 0 is read-only except snow_create_incident (Lab 1.4).
@@ -81,6 +83,8 @@ TOOL_MIN_TIER: dict[str, int] = {
     "sdwan_set_path_preference": 2,
     "snow_create_change": 2,
     "snow_set_change_approval": 2,
+    "snow_add_incident_work_note": 2,
+    "snow_resolve_incident": 2,
 }
 
 
@@ -111,6 +115,8 @@ TOOL_IMPL: dict[str, Any] = {
     "snow_create_change": servicenow.snow_create_change,
     "snow_get_change": servicenow.snow_get_change,
     "snow_set_change_approval": servicenow.snow_set_change_approval,
+    "snow_add_incident_work_note": servicenow.snow_add_incident_work_note,
+    "snow_resolve_incident": servicenow.snow_resolve_incident,
 }
 
 

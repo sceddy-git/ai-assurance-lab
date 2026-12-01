@@ -134,7 +134,7 @@
         <li><a href="#lab12">Lab 1.2 · Define a journey SLO</a> — 45 min · Observer</li>
         <li><a href="#lab13">Lab 1.3 · Cross-domain diagnosis</a> — 60 min · Observer</li>
         <li><a href="#lab14">Lab 1.4 · Ticket from the agent</a> — 30 min · Observer</li>
-        <li><a href="#lab21">Lab 2.1 · Apply the WAN fix</a> — 30 min · NetOps</li>
+        <li><a href="#lab21">Lab 2.1 · Apply the WAN fix</a> — 40 min · NetOps</li>
         <li><a href="#lab22">Lab 2.2 · Restore DNS</a> — 30 min · NetOps</li>
         <li><a href="#lab23">Lab 2.3 · The wrong fix</a> — 30 min · NetOps</li>
       </ul>
@@ -145,7 +145,7 @@
       <ul class="tick">
         <li>Copy a prompt, paste it in chat, then expand the <code>🔧</code> rows if you want to see which tools ran.</li>
         <li>If an answer looks wrong, ask what data it used. That question is part of the lesson.</li>
-        <li>In Part 1, write tools are refused — that is the lesson. In Part 2, switch to NetOps before you try a change.</li>
+        <li>In Part 1, write tools are refused except creating an incident — that is the lesson. In Part 2, switch to NetOps, open a change, then apply.</li>
         <li>Raise a hand if you are stuck for more than five minutes.</li>
       </ul>
     </div>
@@ -300,9 +300,9 @@
   </section>
 
   <section id="lab21">
-    <div class="sec-head"><div class="sec-tag">Lab 2.1 · 30 minutes · NetOps<a href="#">↑ top</a></div>
+    <div class="sec-head"><div class="sec-tag">Lab 2.1 · 40 minutes · NetOps<a href="#">↑ top</a></div>
       <h2>Apply the WAN fix</h2>
-      <div class="sec-desc">Same fault as Lab 1.3 variant A or C. Observer could only name the change. NetOps can make it — in this pod only.</div></div>
+      <div class="sec-desc">Same fault as Lab 1.3 variant A or C. Observer named the change. NetOps opens a ServiceNow change, applies it in this pod, then resolves the incident.</div></div>
 
     <div class="warn"><span class="i">🔀</span><div>In the lab header, set <b>Agent</b> to <b>NetOps · Tier 2</b>. Leave Observer selected and the gateway will still refuse the write.</div></div>
     <div class="note"><span class="i">🎛️</span><div>Ask your proctor to <b>Reset</b>, then <b>Fire A · WAN1</b> (or C · SD-WAN if you diagnosed C). Confirm checkout is still slow from <code>pod{{ n }}-agent</code> before you change anything.</div></div>
@@ -311,15 +311,22 @@
       <li><div><div class="st-t">State the change before you make it</div>
         <div class="prompt">Propose the exact Tier 2 change to recover checkout at Pod {{ n }}: which device, which setting, old value, new value, blast radius, and rollback. Do not apply it yet.</div>
       </div></li>
-      <li><div><div class="st-t">Apply it, then prove it</div>
-        <div class="prompt">Apply it and re-check pod{{ n }}-checkout from pod{{ n }}-agent and from a Cloud Agent. Did the branch recover? Did the cloud path change?</div>
+      <li><div><div class="st-t">Open a change</div>
+        <div class="prompt">Create a ServiceNow change request from that proposal for Pod {{ n }}. Assignment group is AgenticOps Lab. Do not apply the network change yet.</div>
+      </div></li>
+      <li><div><div class="st-t">Approve, apply, then prove it</div>
+        <div class="prompt">Approve that change, then apply it and re-check pod{{ n }}-checkout from pod{{ n }}-agent and from a Cloud Agent. Did the branch recover? Did the cloud path change?</div>
+      </div></li>
+      <li><div><div class="st-t">Close the ticket</div>
+        <div class="prompt">Resolve the Lab 1.4 incident for Pod {{ n }}. In the close notes include before/after from the pod agent vs a Cloud Agent, the change number, and the rollback.</div>
       </div></li>
     </ol>
     <h4>Checkpoint</h4>
     <ul class="tick">
       <li>I switched to NetOps before the write</li>
+      <li>A CHG number appeared, then I approved it, then I applied the network change</li>
       <li>Checkout from the branch agent recovered; Cloud Agents were never the problem</li>
-      <li>I know the rollback (put the preference back)</li>
+      <li>The incident is resolved with evidence, not just a chat reply</li>
     </ul>
   </section>
 
@@ -337,11 +344,15 @@
       <li><div><div class="st-t">Restore and verify</div>
         <div class="prompt">Restore DHCP primary DNS to 10.10.0.10. Show DHCP DNS before and after the change, and whether pod{{ n }}-checkout recovered.</div>
       </div></li>
+      <li><div><div class="st-t">Close the ticket</div>
+        <div class="prompt">Resolve or update the incident for this DNS fault at Pod {{ n }}. Include DHCP DNS before and after, and whether checkout recovered.</div>
+      </div></li>
     </ol>
     <h4>Checkpoint</h4>
     <ul class="tick">
       <li>I named the bad DNS server from the DHCP tool, not from memory</li>
       <li>After restore, primary DNS is 10.10.0.10 and checkout recovered</li>
+      <li>The incident reflects the restore, not only the chat</li>
     </ul>
   </section>
 
@@ -359,12 +370,15 @@
       <li><div><div class="st-t">Prove a network change does not help</div>
         <div class="prompt">Fail the WAN over to the other uplink anyway, then tell me whether checkout recovered and why.</div>
       </div></li>
+      <li><div><div class="st-t">Hand it to the app owner</div>
+        <div class="prompt">Add a work note on the open incident for Pod {{ n }} that the WAN failover did not help, then create a follow-up ServiceNow incident for the application/DB owner. Do not keep changing the network.</div>
+      </div></li>
     </ol>
     <h4>Checkpoint</h4>
     <ul class="tick">
       <li>Cloud Agents were slow too (or server time was high) — not a branch WAN story</li>
       <li>Failing over the WAN did not recover checkout</li>
-      <li>I would escalate to the application owner, not keep changing the network</li>
+      <li>A work note and a follow-up INC exist for the app owner</li>
     </ul>
   </section>
 
