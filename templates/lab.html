@@ -114,6 +114,32 @@
             color: var(--text-secondary);
         }
 
+        .track-switcher-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .track-switcher {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-primary);
+            background: #fff;
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 6px 10px;
+            cursor: pointer;
+            max-width: 280px;
+        }
+
+        .track-switcher:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
         .header-right {
             display: flex;
             align-items: center;
@@ -1105,6 +1131,16 @@
                     {% else %}
                     <h1>🤖 AI Assurance Lab Chat</h1>
                     {% endif %}
+                    {% if is_proctor %}
+                    <label class="track-switcher-wrap">
+                        <span>View as</span>
+                        <select id="trackSwitcher" class="track-switcher" aria-label="Preview track" onchange="switchProctorTrack(this.value)">
+                            <option value="aiday" {% if track == 'aiday' %}selected{% endif %}>AI Day</option>
+                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · AgenticOps Foundations</option>
+                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2 · Assisted Operations</option>
+                        </select>
+                    </label>
+                    {% endif %}
                 </div>
                 <div class="header-right">
                     <div class="service-status">
@@ -1226,7 +1262,7 @@
                     {% if is_workshop %}
                     <div class="info-section">
                         <div class="info-title">Workshop</div>
-                        <div class="info-value">{{ track_label }} · {{ track_title }}</div>
+                        <div class="info-value">{{ track_label }} · {{ track_title }}{% if track_preview %} (preview){% endif %}</div>
                     </div>
                     <div class="info-section">
                         <div class="info-title">Pod</div>
@@ -1542,6 +1578,24 @@
         // addMessage/renderMarkdown are defined below, but function
         // declarations are hoisted, so this call site is safe.
         restoreChatHistory();
+
+        async function switchProctorTrack(track) {
+            try {
+                const response = await fetch('/api/proctor/track', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ track }),
+                });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    alert(data.error || 'Could not switch track');
+                    return;
+                }
+                window.location.reload();
+            } catch (error) {
+                alert('Could not switch track');
+            }
+        }
 
         // ---- Lab Guide sidebar ----
         function toggleGuide(event) {

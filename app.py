@@ -595,10 +595,35 @@ def _workshops_enabled() -> bool:
     return os.getenv("WORKSHOP_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+# Proctors preview a workshop without joining a student QR. Pod 99 is
+# reserved for that preview so Fire on a real class never touches it.
+PROCTOR_PREVIEW_POD = 99
+_PROCTOR_TRACK_SESSION_KEY = "proctor_track"
+
+
+def _proctor_track_override():
+    """Session track override for proctors. None for students or if unset."""
+    email = session.get("user_email") or ""
+    if not _is_proctor(email):
+        return None
+    raw = session.get(_PROCTOR_TRACK_SESSION_KEY)
+    if not raw:
+        return None
+    track = normalize_track(raw)
+    if is_workshop(track) and not _workshops_enabled():
+        return None
+    return track
+
+
 def _workshop_context(credentials):
     """Return (use_mocks, track, pod). Missing track is aiday. Any error
     fails closed to AI Day so a workshop bug cannot take down /api/chat."""
     try:
+        override = _proctor_track_override()
+        if override is not None:
+            if not is_workshop(override) or not _workshops_enabled():
+                return False, override, None
+            return True, override, PROCTOR_PREVIEW_POD
         class_id = credentials.get("class_id")
         if not class_id:
             return False, "aiday", None
@@ -619,8 +644,13 @@ def _workshop_context(credentials):
 
 
 def _student_track_and_pod(email=None):
-    """Class track and pod for the logged-in student. Missing class is AI Day."""
+    """Class track and pod for the logged-in student. Missing class is AI Day.
+    Proctors may override via session without changing their roster row."""
     try:
+        override = _proctor_track_override()
+        if override is not None:
+            pod = PROCTOR_PREVIEW_POD if is_workshop(override) else None
+            return override, pod
         email = email or session.get("user_email")
         if not email:
             return "aiday", None
@@ -1231,6 +1261,9 @@ def lab():
         track_title=TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
         pod=pod,
         is_workshop=is_workshop(track),
+        is_proctor=_is_proctor(email or ''),
+        workshops_enabled=_workshops_enabled(),
+        track_preview=_proctor_track_override() is not None,
     )
 
 
@@ -1252,6 +1285,35 @@ def guide():
     ))
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@app.route('/api/proctor/track', methods=['POST'])
+@login_required
+def api_proctor_track():
+    """Proctor-only: preview AI Day / Workshop 1 / Workshop 2 in this browser
+    session without changing the proctor's student roster row."""
+    email = session.get('user_email', '')
+    if not _is_proctor(email):
+        return jsonify({'error': 'Access denied'}), 403
+    track = normalize_track((request.get_json(silent=True) or {}).get('track'))
+    if is_workshop(track) and not _workshops_enabled():
+        return jsonify({'error': 'Workshops are disabled (WORKSHOP_ENABLED).'}), 503
+    session[_PROCTOR_TRACK_SESSION_KEY] = track
+    pod = None
+    if is_workshop(track):
+        pod = PROCTOR_PREVIEW_POD
+        try:
+            from agenticops.world import Pod
+            Pod.load(pod)
+        except Exception:
+            logger.exception("Could not load proctor preview pod %s", pod)
+    logger.info("Proctor %s switched preview track to %s", email, track)
+    return jsonify({
+        'track': track,
+        'track_label': TRACK_LABELS.get(track, track),
+        'track_title': TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
+        'pod': pod,
+    })
 
 
 @app.route('/api/my-progress')
@@ -1291,6 +1353,7 @@ def my_progress():
         'track_label': TRACK_LABELS.get(track, track),
         'track_title': TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
         'pod': pod,
+        'preview': _proctor_track_override() is not None,
         'checkpoints': checkpoints,
         'core_total': len(core_ids),
         'core_done': core_done,
