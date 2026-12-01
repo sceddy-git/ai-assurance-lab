@@ -1314,7 +1314,7 @@ def guide():
 @app.route('/api/proctor/track', methods=['POST'])
 @login_required
 def api_proctor_track():
-    """Proctor-only: preview AI Day / Workshop 1 / Workshop 2 in this browser
+    """Proctor-only: preview AI Day / Workshop 1 in this browser
     session without changing the proctor's student roster row."""
     email = session.get('user_email', '')
     if not _is_proctor(email):

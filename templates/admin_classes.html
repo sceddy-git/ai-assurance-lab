@@ -139,7 +139,6 @@
                     <select id="classTrack" name="track" aria-label="Class track">
                         <option value="aiday" selected>AI Day</option>
                         <option value="ws1">Workshop 1 · Observer + NetOps</option>
-                        <option value="ws2">Workshop 2 · same labs</option>
                     </select>
                     {% else %}
                     <input type="hidden" id="classTrack" name="track" value="aiday">
@@ -246,7 +245,7 @@
                         return;
                     }
                     empty.style.display = 'none';
-                    const TRACK = { aiday: 'AI Day', ws1: 'Workshop 1 · Observer + NetOps', ws2: 'Workshop 2 · same labs' };
+                    const TRACK = { aiday: 'AI Day', ws1: 'Workshop 1 · Observer + NetOps', ws2: 'Workshop 1 · Observer + NetOps' };
                     classes.forEach(cls => {
                         const track = cls.track || 'aiday';
                         const row = tbody.insertRow();

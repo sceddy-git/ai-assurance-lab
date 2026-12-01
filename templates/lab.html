@@ -1145,8 +1145,7 @@
                         <span>View as</span>
                         <select id="trackSwitcher" class="track-switcher" aria-label="Preview track" onchange="switchProctorTrack(this.value)">
                             <option value="aiday" {% if track == 'aiday' %}selected{% endif %}>AI Day</option>
-                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · Foundations + Assisted Operations</option>
-                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2 · same labs</option>
+                            <option value="ws1" {% if track in ('ws1', 'ws2') %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · Foundations + Assisted Operations</option>
                         </select>
                     </label>
                     {% endif %}
