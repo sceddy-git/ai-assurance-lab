@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Assurance Lab</title>
+    <title>{% if is_workshop %}{{ track_label }} · {{ track_title }}{% else %}AI Assurance Lab{% endif %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a" crossorigin="anonymous"></script>
@@ -78,13 +78,40 @@
             align-items: center;
         }
 
+        .header-brand {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .track-badge {
+            display: inline-block;
+            align-self: flex-start;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            background: var(--accent);
+            color: #fff;
+            padding: 3px 10px;
+            border-radius: 100px;
+            line-height: 1.3;
+        }
+
         .header h1 {
-            font-size: 16px;
-            font-weight: 600;
+            font-size: 18px;
+            font-weight: 700;
             color: var(--text-primary);
             display: flex;
             align-items: center;
             gap: 8px;
+            line-height: 1.2;
+        }
+
+        .header-sub {
+            font-size: 12px;
+            color: var(--text-secondary);
         }
 
         .header-right {
@@ -1070,9 +1097,35 @@
         <!-- Header -->
         <div class="header">
             <div class="header-content">
-                <h1>🤖 AI Assurance Lab Chat</h1>
+                <div class="header-brand">
+                    {% if is_workshop %}
+                    <span class="track-badge">{{ track_label }}</span>
+                    <h1>{{ track_label }} · {{ track_title }}</h1>
+                    <div class="header-sub">{% if pod %}Pod {{ pod }} · {% endif %}Observer · Tier 0 (read-only)</div>
+                    {% else %}
+                    <h1>🤖 AI Assurance Lab Chat</h1>
+                    {% endif %}
+                </div>
                 <div class="header-right">
                     <div class="service-status">
+                        {% if is_workshop %}
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>ThousandEyes</span>
+                        </div>
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>Meraki</span>
+                        </div>
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>SD-WAN</span>
+                        </div>
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>Application</span>
+                        </div>
+                        {% else %}
                         <div class="service-item">
                             <span class="status-dot loading" id="te-status-dot"></span>
                             <span>ThousandEyes</span>
@@ -1085,6 +1138,7 @@
                             <span class="status-dot loading" id="splunk-status-dot"></span>
                             <span>Splunk</span>
                         </div>
+                        {% endif %}
                     </div>
                     <div class="header-links">
                         <a href="#" id="guideToggle" onclick="toggleGuide(event)">📘 Lab Guide</a>
@@ -1094,7 +1148,7 @@
                             <a href="#" id="pastChatsToggle" onclick="togglePastChatsDropdown(event)" title="Return to a previous chat session">🕑 Past Chats</a>
                             <div class="past-chats-panel" id="pastChatsList"></div>
                         </div>
-                        <a href="/credentials">⚙️ Credentials</a>
+                        {% if not is_workshop %}<a href="/credentials">⚙️ Credentials</a>{% endif %}
                         <a href="/admin/students" id="adminLink" style="display: none;">👥 Students</a>
                         <a href="/admin/progress" id="progressLink" style="display: none;">📊 Progress</a>
                         <a href="/admin/settings" id="settingsLink" style="display: none;">⚙️ Settings</a>
@@ -1109,13 +1163,13 @@
             <!-- Lab Guide (docked to the left edge, open by default - see CSS) -->
             <div class="guide-sidebar" id="guideSidebar">
                 <div class="sidebar-title">
-                    <span>📘 Lab Guide</span>
+                    <span>📘 {% if is_workshop %}{{ track_label }} Lab Guide{% else %}Lab Guide{% endif %}</span>
                     <div style="display:flex;gap:4px;align-items:center">
                         <button class="guide-close" onclick="popOutGuide(event)" title="Open guide in new tab">⤢</button>
                         <button class="guide-close" onclick="toggleGuide(event)" title="Hide guide">✕</button>
                     </div>
                 </div>
-                <iframe class="guide-frame" id="guideFrame" title="AI Assurance Lab Guide"></iframe>
+                <iframe class="guide-frame" id="guideFrame" title="{% if is_workshop %}{{ track_label }} Lab Guide{% else %}AI Assurance Lab Guide{% endif %}"></iframe>
             </div>
 
             <!-- Drag this to resize the Lab Guide -->
@@ -1128,8 +1182,13 @@
                         <div class="empty-state">
                             <div class="empty-state-icon">💬</div>
                             <div class="empty-state-text">
+                                {% if is_workshop %}
+                                <p>Welcome to {{ track_label }} — {{ track_title }}.</p>
+                                <p style="font-size: 12px; margin-top: 5px;">{% if pod %}You are on pod {{ pod }}. {% endif %}Open the Lab Guide, copy a prompt, and paste it here. Your agent is Observer (Tier 0): it can read, not change, your pod.</p>
+                                {% else %}
                                 <p>Welcome to the AI Assurance Lab!</p>
                                 <p style="font-size: 12px; margin-top: 5px;">Start by sending a message. The AI will help you troubleshoot your network with ThousandEyes and Meraki data.</p>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
@@ -1144,7 +1203,7 @@
                         <input 
                             type="text" 
                             id="message-input" 
-                            placeholder="Type your question about ThousandEyes or Meraki..."
+                            placeholder="{% if is_workshop %}Ask about your pod — copy a prompt from the Lab Guide…{% else %}Type your question about ThousandEyes or Meraki...{% endif %}"
                             autocomplete="off"
                         >
                         <button id="send-button" onclick="sendMessage()">Send</button>
@@ -1164,9 +1223,24 @@
                         <div class="info-value">{{ email }}</div>
                     </div>
 
+                    {% if is_workshop %}
+                    <div class="info-section">
+                        <div class="info-title">Workshop</div>
+                        <div class="info-value">{{ track_label }} · {{ track_title }}</div>
+                    </div>
+                    <div class="info-section">
+                        <div class="info-title">Pod</div>
+                        <div class="info-value">{% if pod %}{{ pod }} · Pod-{{ pod }}-Branch{% else %}Assigned when you join the class{% endif %}</div>
+                    </div>
+                    <div class="info-section">
+                        <div class="info-title">Agent</div>
+                        <div class="info-value">Observer · Tier 0 (read-only)</div>
+                    </div>
+                    {% endif %}
+
                     <div class="info-section">
                         <div class="info-title">Status</div>
-                        <div class="info-value" id="availability-status">Loading...</div>
+                        <div class="info-value" id="availability-status">{% if is_workshop %}ThousandEyes · Meraki · SD-WAN · Application{% else %}Loading...{% endif %}</div>
                     </div>
 
                     <div class="info-section" id="token-usage-section" style="display:none;">
@@ -1184,7 +1258,7 @@
                     </div>
 
                     <div class="quick-links">
-                        <a href="/credentials">⚙️ Manage Credentials</a>
+                        {% if not is_workshop %}<a href="/credentials">⚙️ Manage Credentials</a>{% endif %}
                         <a href="/logout">🚪 Logout</a>
                     </div>
                 </div>
@@ -1196,6 +1270,11 @@
         const messagesDiv = document.getElementById('messages');
         const messageInput = document.getElementById('message-input');
         const sendButton = document.getElementById('send-button');
+        const SESSION_IS_WORKSHOP = {{ is_workshop | default(false) | tojson }};
+        const SESSION_TRACK = {{ track | default('aiday') | tojson }};
+        const SESSION_TRACK_LABEL = {{ track_label | default('AI Day') | tojson }};
+        const SESSION_TRACK_TITLE = {{ track_title | default('AI Assurance Lab') | tojson }};
+        const SESSION_POD = {{ pod | tojson }};
         const teStatusDot = document.getElementById('te-status-dot');
         const merakiStatusDot = document.getElementById('meraki-status-dot');
         const splunkStatusDot = document.getElementById('splunk-status-dot');
@@ -1323,13 +1402,15 @@
         }
 
         function showEmptyState() {
+            const welcome = SESSION_IS_WORKSHOP
+                ? `<p>Welcome to ${SESSION_TRACK_LABEL} — ${SESSION_TRACK_TITLE}.</p>
+                   <p style="font-size: 12px; margin-top: 5px;">${SESSION_POD ? `You are on pod ${SESSION_POD}. ` : ''}Open the Lab Guide, copy a prompt, and paste it here. Your agent is Observer (Tier 0): it can read, not change, your pod.</p>`
+                : `<p>Welcome to the AI Assurance Lab!</p>
+                   <p style="font-size: 12px; margin-top: 5px;">Start by sending a message. The AI will help you troubleshoot your network with ThousandEyes and Meraki data.</p>`;
             document.getElementById('messages-inner').innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon">💬</div>
-                    <div class="empty-state-text">
-                        <p>Welcome to the AI Assurance Lab!</p>
-                        <p style="font-size: 12px; margin-top: 5px;">Start by sending a message. The AI will help you troubleshoot your network with ThousandEyes and Meraki data.</p>
-                    </div>
+                    <div class="empty-state-text">${welcome}</div>
                 </div>`;
         }
 
@@ -1586,8 +1667,11 @@
         });
 
         // ---- Self-serve progress checklist (Session Info sidebar) ----
-        const PROGRESS_MODULE_LABELS = { te: 'ThousandEyes', meraki: 'Meraki', splunk: 'Splunk (bonus)' };
-        const PROGRESS_MODULE_ORDER = ['te', 'meraki', 'splunk'];
+        const PROGRESS_MODULE_LABELS = {
+            te: 'ThousandEyes', meraki: 'Meraki', splunk: 'Splunk (bonus)',
+            ws1: 'Workshop 1 labs', ws2: 'Workshop 2 labs',
+        };
+        const PROGRESS_MODULE_ORDER = ['te', 'meraki', 'splunk', 'ws1', 'ws2'];
 
         // Checkpoint id -> label lookup (e.g. 'te_lab2' -> 'Lab 2: The
         // Outage Call'), populated from /api/my-progress the first time it
@@ -1646,12 +1730,9 @@
                         `<span class="tick">${tick}</span><span>${cp.label}</span></div>`;
                 }
             }
-            // Post-event survey link, shown after the Splunk section (the
-            // last module in PROGRESS_MODULE_ORDER) - added 2026-11-11.
-            // Anonymous (no name/email collected), so it's fine to leave
-            // this up for every student the whole time rather than only
-            // once they've finished everything.
-            html += `<div class="progress-survey-link"><a href="https://ai.thousandeyeschannel.com/survey/post" target="_blank" rel="noopener noreferrer">📝 Post-event survey</a></div>`;
+            if (!SESSION_IS_WORKSHOP) {
+                html += `<div class="progress-survey-link"><a href="https://ai.thousandeyeschannel.com/survey/post" target="_blank" rel="noopener noreferrer">📝 Post-event survey</a></div>`;
+            }
             listEl.innerHTML = html;
 
             renderTokenUsage(data.tokens_used_total, data.token_budget);
@@ -1753,6 +1834,7 @@
         }
 
         async function loadCredentialStatus() {
+            if (SESSION_IS_WORKSHOP) return;
             try {
                 const response = await fetch('/api/credentials');
                 if (!response.ok) return;

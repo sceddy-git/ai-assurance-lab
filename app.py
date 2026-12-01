@@ -63,6 +63,10 @@ from dynamo_db import (
 try:
     from workshop_bridge import (
         BEDROCK_TOOLS as WORKSHOP_BEDROCK_TOOLS,
+        TRACK_LABELS,
+        TRACK_TITLES,
+        WS1_LAB_CHECKPOINTS,
+        WS2_LAB_CHECKPOINTS,
         class_track,
         is_workshop,
         normalize_track,
@@ -76,6 +80,14 @@ except Exception:
         "workshop_bridge failed to import; workshops disabled, AI Day continues"
     )
     WORKSHOP_BEDROCK_TOOLS = []
+    TRACK_LABELS = {"aiday": "AI Day", "ws1": "Workshop 1", "ws2": "Workshop 2"}
+    TRACK_TITLES = {
+        "aiday": "AI Assurance Lab",
+        "ws1": "AgenticOps Foundations",
+        "ws2": "Assisted Operations",
+    }
+    WS1_LAB_CHECKPOINTS = {}
+    WS2_LAB_CHECKPOINTS = {}
 
     def class_track(cls=None):
         return "aiday"
@@ -277,7 +289,7 @@ LAB_CHECKPOINTS = {
 REQUIRED_CHECKPOINTS = [cid for cid, c in LAB_CHECKPOINTS.items() if c['module'] in ('te', 'meraki')]
 
 
-def _detect_lab_checkpoints(user_message: str) -> set:
+def _detect_lab_checkpoints(user_message: str, track: str = "aiday") -> set:
     """Return the set of lab checkpoint IDs whose COMPLETION phrase appears
     in this chat message (case-insensitive, whitespace-normalized).
 
@@ -292,8 +304,11 @@ def _detect_lab_checkpoints(user_message: str) -> set:
         return set()
     normalized = ' '.join(user_message.lower().split())
     matched = set()
-    for checkpoint_id, checkpoint in LAB_CHECKPOINTS.items():
-        completion_phrase = checkpoint['phrases'][-1]
+    for checkpoint_id, checkpoint in _checkpoints_for_track(track).items():
+        phrases = checkpoint.get('phrases') or []
+        if not phrases:
+            continue
+        completion_phrase = phrases[-1]
         if completion_phrase in normalized:
             matched.add(checkpoint_id)
     return matched
@@ -601,6 +616,31 @@ def _workshop_context(credentials):
     except Exception:
         logger.exception("Workshop context failed; falling back to AI Day routing")
         return False, "aiday", None
+
+
+def _student_track_and_pod(email=None):
+    """Class track and pod for the logged-in student. Missing class is AI Day."""
+    try:
+        email = email or session.get("user_email")
+        if not email:
+            return "aiday", None
+        credentials = get_user_credentials(email) or {}
+        class_id = credentials.get("class_id")
+        track = class_track(get_class(class_id)) if class_id else "aiday"
+        pod = credentials.get("pod")
+        return track, int(pod) if pod is not None else None
+    except Exception:
+        logger.exception("Could not resolve student track; defaulting to AI Day")
+        return "aiday", None
+
+
+def _checkpoints_for_track(track: str):
+    t = normalize_track(track)
+    if t == "ws1":
+        return WS1_LAB_CHECKPOINTS
+    if t == "ws2":
+        return WS2_LAB_CHECKPOINTS
+    return LAB_CHECKPOINTS
 
 
 def _build_system_prompt(meraki_org_id=None):
@@ -1182,14 +1222,36 @@ def delete_credential():
 def lab():
     """Display the main lab chat interface."""
     email = session.get('user_email')
-    return render_template('lab.html', email=email)
+    track, pod = _student_track_and_pod(email)
+    return render_template(
+        'lab.html',
+        email=email,
+        track=track,
+        track_label=TRACK_LABELS.get(track, track),
+        track_title=TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
+        pod=pod,
+        is_workshop=is_workshop(track),
+    )
 
 
 @app.route('/guide')
 @login_required
 def guide():
-    """Display the lab guide (rendered standalone, embedded via iframe in the lab sidebar)."""
-    return render_template('guide.html')
+    """Lab guide for this student's class track. Missing track is AI Day."""
+    track, pod = _student_track_and_pod()
+    template = {
+        "ws1": "guide_ws1.html",
+        "ws2": "guide_ws2.html",
+    }.get(track, "guide.html")
+    response = make_response(render_template(
+        template,
+        pod=pod,
+        track=track,
+        track_label=TRACK_LABELS.get(track, track),
+        track_title=TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
+    ))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route('/api/my-progress')
@@ -1201,6 +1263,8 @@ def my_progress():
     (Core vs Stretch, see LAB_CHECKPOINTS) instead of having zero visibility
     into what they've completed or what's actually expected of them."""
     email = session.get('user_email', '')
+    track, pod = _student_track_and_pod(email)
+    catalog = _checkpoints_for_track(track)
     try:
         summary = get_progress_summary().get(email.lower(), {})
         completed = set(summary.get('labs_completed', []))
@@ -1218,11 +1282,15 @@ def my_progress():
             'tier': c.get('tier', 'stretch'),
             'done': cid in completed,
         }
-        for cid, c in LAB_CHECKPOINTS.items()
+        for cid, c in catalog.items()
     ]
-    core_ids = [cid for cid, c in LAB_CHECKPOINTS.items() if c.get('tier') == 'core']
+    core_ids = [cid for cid, c in catalog.items() if c.get('tier') == 'core']
     core_done = len([cid for cid in core_ids if cid in completed])
     return jsonify({
+        'track': track,
+        'track_label': TRACK_LABELS.get(track, track),
+        'track_title': TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
+        'pod': pod,
         'checkpoints': checkpoints,
         'core_total': len(core_ids),
         'core_done': core_done,
@@ -1432,7 +1500,7 @@ def chat():
 
         # Lab-progress signal #1: does this message's text match one of the
         # guide's fixed instructional prompts? (see LAB_CHECKPOINTS above)
-        labs_matched = _detect_lab_checkpoints(user_message)
+        labs_matched = _detect_lab_checkpoints(user_message, track=workshop_track)
         modules_used = set()
 
         # Lab-progress signal #2: the LAB 1 "Prospect Demo" prompt includes a

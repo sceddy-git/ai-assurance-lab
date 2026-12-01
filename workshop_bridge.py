@@ -17,6 +17,54 @@ TRACK_LABELS = {
     "ws2": "Workshop 2",
 }
 
+TRACK_TITLES = {
+    "aiday": "AI Assurance Lab",
+    "ws1": "AgenticOps Foundations",
+    "ws2": "Assisted Operations",
+}
+
+# Phrases must stay in sync with templates/guide_ws1.html. Only the last
+# phrase in each list marks the lab complete (same rule as AI Day).
+WS1_LAB_CHECKPOINTS = {
+    "ws1_lab1": {
+        "module": "ws1",
+        "label": "Lab 1.1: Meet your agent",
+        "tier": "core",
+        "phrases": [
+            "list every mcp server and tool you can use",
+            "which tool calls did you make to build that summary",
+        ],
+    },
+    "ws1_lab2": {
+        "module": "ws1",
+        "label": "Lab 1.2: Journey SLO",
+        "tier": "core",
+        "phrases": [
+            "show the last three rounds of",
+            "how many failed runs is my error budget",
+        ],
+    },
+    "ws1_lab3": {
+        "module": "ws1",
+        "label": "Lab 1.3: Cross-domain diagnosis",
+        "tier": "core",
+        "phrases": [
+            "compare results from",
+            "most likely root cause of slow checkout",
+        ],
+    },
+    "ws1_lab4": {
+        "module": "ws1",
+        "label": "Lab 1.4: Ticket from the agent",
+        "tier": "core",
+        "phrases": [
+            "do not create it yet",
+        ],
+    },
+}
+
+WS2_LAB_CHECKPOINTS: dict[str, dict] = {}
+
 
 def normalize_track(raw: Optional[str]) -> str:
     track = (raw or "aiday").strip().lower()

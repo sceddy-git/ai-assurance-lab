@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ track_label }} · {{ track_title }} · Lab Guide</title>
+<style>
+  :root{
+    --navy:#0c122e; --navy2:#104b88; --te:#00adef; --meraki:#04aeb1;
+    --splunk:#f15e22; --n8n:#a54c96; --gabi:#0d5d70;
+    --cyan:#00adef; --coral:#fb7c32;
+    --ink:#32515b; --muted:#4f565c; --line:#e3e5e4; --bg:#ffffff;
+    --soft:#f1f3f3; --code:#0c122e; --gold:#f9a425;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.65;font-size:16px}
+  .wrap{max-width:900px;margin:0 auto;padding:0 24px 90px}
+  a{color:var(--te)}
+  .cover{background:
+      radial-gradient(900px 360px at 88% -20%, rgba(0,173,239,.36), transparent 60%),
+      radial-gradient(700px 320px at -8% 30%, rgba(251,124,50,.30), transparent 60%),
+      linear-gradient(135deg,#0c122e 0%,#104b88 55%,#0e404c 100%);color:#fff;padding:54px 24px 46px;text-align:center}
+  .cover .kick{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#a8d4ee;margin-bottom:14px}
+  .cover .kick b{color:var(--coral)}
+  .cover h1{font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.02em}
+  .cover h1 em{font-style:normal;color:var(--cyan)}
+  .cover .sub{margin-top:12px;color:#d7e6f0;font-size:17px}
+  .cover .pills{margin-top:22px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .cover .pill{font-size:12px;font-weight:700;padding:5px 13px;border-radius:100px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none}
+  html{scroll-behavior:smooth}
+  section{padding-top:14px;scroll-margin-top:24px}
+  .sec-head{margin:42px 0 8px;padding-top:20px;border-top:3px solid var(--line)}
+  .sec-tag{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+  .sec-tag a{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:none;color:var(--muted);text-decoration:none;opacity:.6}
+  .sec-head h2{font-size:28px;font-weight:800;letter-spacing:-.01em;margin-top:3px;color:var(--navy)}
+  .sec-desc{color:var(--muted);margin-top:4px}
+  h3{font-size:19px;font-weight:700;margin:26px 0 8px;color:var(--navy)}
+  h4{font-size:16px;font-weight:700;margin:18px 0 6px}
+  p{margin:9px 0}
+  code{font-family:"SF Mono",Consolas,Menlo,monospace;background:#eef2f5;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:13.5px;color:var(--navy)}
+  .note,.tip,.warn{border-radius:10px;padding:13px 16px;margin:14px 0;font-size:15px;display:flex;gap:11px}
+  .note{background:#e6f6fd;border:1px solid #b3e0f7}
+  .tip{background:#e8f9f5;border:1px solid #b3e5d8}
+  .warn{background:#fef3ec;border:1px solid #fad2b5}
+  .note .i,.tip .i,.warn .i{font-size:16px;flex-shrink:0}
+  ol.steps{list-style:none;counter-reset:s;margin:16px 0}
+  ol.steps>li{counter-increment:s;display:flex;gap:14px;margin-bottom:16px}
+  ol.steps>li::before{content:counter(s);flex-shrink:0;width:28px;height:28px;border-radius:50%;
+    background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-top:2px}
+  .st-t{font-weight:700}
+  .st-d{color:var(--muted);font-size:15px}
+  .prompt{position:relative;background:#0e2233;color:#8fe3c0;border-left:3px solid var(--te);border-radius:6px;padding:11px 70px 11px 15px;margin:8px 0;font-family:"SF Mono",Consolas,Menlo,monospace;font-size:13.5px;line-height:1.55;white-space:pre-wrap}
+  .copy-btn{position:absolute;top:8px;right:8px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:11px;font-weight:700;letter-spacing:.04em;color:#cfe0ee;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.28);border-radius:6px;padding:3px 10px;cursor:pointer}
+  .copy-btn:hover{background:rgba(255,255,255,.22)}
+  .copy-btn.done{color:#0e2233;background:#8fe3c0;border-color:#8fe3c0}
+  .printbtn{font-size:13px;font-weight:700;color:#fff;background:var(--navy);border:none;border-radius:8px;padding:8px 14px;cursor:pointer}
+  .card{border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0;background:#fff}
+  .toc{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:22px 0}
+  .toc b{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .toc ul{list-style:none;margin-top:8px}
+  .toc li{padding:5px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .toc li:last-child{border:none}
+  ul.tick{list-style:none;margin:8px 0}
+  ul.tick li{padding:4px 0 4px 22px;position:relative}
+  ul.tick li::before{content:"→";position:absolute;left:0;color:var(--gold)}
+  .wrap table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  .wrap th{text-align:left;padding:8px 10px;background:var(--soft);border-bottom:2px solid var(--line);color:var(--navy);font-size:13px}
+  .wrap td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  .blank{background:#fafafa;min-width:140px}
+  footer{text-align:center;color:var(--muted);font-size:13px;margin-top:50px;padding-top:22px;border-top:1px solid var(--line)}
+  @media print{
+    .copy-btn,.printbtn{display:none}
+    .cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .prompt{white-space:pre-wrap}
+    body{font-size:12px}
+  }
+  @media (max-width: 560px){
+    .wrap{padding:0 14px 60px}
+    .cover{padding:32px 16px 28px}
+    .cover h1{font-size:26px}
+    .cover .sub{font-size:14px}
+    .sec-head h2{font-size:22px}
+    .wrap table{font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+{% set n = pod if pod else 'N' %}
+
+<div class="cover">
+  <div class="kick">AgenticOps Workshop Series &nbsp;·&nbsp; 1 of 4 &nbsp;·&nbsp; Cisco <b>×</b> ThousandEyes</div>
+  <h1>{{ track_label }} · <em>{{ track_title }}</em></h1>
+  <div class="sub">Use one agent to see a user journey across every domain, set an SLO, find an injected fault, and hand the evidence to a ticket.</div>
+  <div class="pills">
+    <a href="#lab11" class="pill">1.1 Meet your agent</a>
+    <a href="#lab12" class="pill">1.2 Journey SLO</a>
+    <a href="#lab13" class="pill">1.3 Diagnosis</a>
+    <a href="#lab14" class="pill">1.4 Ticket</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div style="display:flex;justify-content:flex-end;padding:18px 0 0">
+    <button class="printbtn" onclick="window.print()">Print / Save PDF</button>
+  </div>
+
+  <section>
+    <div class="sec-head"><div class="sec-tag">Start here</div><h2>Before you start</h2>
+      <div class="sec-desc">You are already in the lab. The chat on the right is your agent.</div></div>
+
+    <div class="tip"><span class="i">🏷️</span><div>
+      <b>This is your pod.</b>
+      {% if pod %}You are <b>pod {{ n }}</b>. Prompts below are already filled in with your pod number — copy and paste, do not rewrite them.{% else %}Your pod number is assigned when you join the class. If these prompts still say <code>podN</code>, tell your proctor.{% endif %}
+      Your agent is <b>Observer, Tier 0</b>: it can read every domain in this pod and cannot change anything.
+    </div></div>
+
+    <h3>What is in your pod</h3>
+    <table>
+      <tr><th>Domain</th><th>Your resources</th></tr>
+      <tr><td>Branch (Meraki)</td><td>MX, switch and AP in network <code>Pod-{{ n }}-Branch</code></td></tr>
+      <tr><td>WAN (SD-WAN)</td><td><code>pod{{ n }}-edge1</code> and <code>pod{{ n }}-edge2</code></td></tr>
+      <tr><td>ThousandEyes</td><td>Enterprise Agent <code>pod{{ n }}-agent</code> plus Cloud Agents (Ashburn, Frankfurt)</td></tr>
+      <tr><td>Application</td><td>Sample checkout shop in namespace <code>pod{{ n }}</code></td></tr>
+    </table>
+
+    <div class="toc">
+      <b>What's in this guide</b>
+      <ul>
+        <li><a href="#lab11">Lab 1.1 · Meet your agent</a> — 30 min</li>
+        <li><a href="#lab12">Lab 1.2 · Define a journey SLO</a> — 45 min</li>
+        <li><a href="#lab13">Lab 1.3 · Cross-domain diagnosis</a> — 60 min</li>
+        <li><a href="#lab14">Lab 1.4 · Ticket from the agent</a> — 30 min</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h4>Rules of the lab</h4>
+      <ul class="tick">
+        <li>Copy a prompt, paste it in chat, then expand the <code>🔧</code> rows if you want to see which tools ran.</li>
+        <li>If an answer looks wrong, ask what data it used. That question is part of the lesson.</li>
+        <li>Write tools exist but the gateway will refuse them today. That refusal is expected.</li>
+        <li>Raise a hand if you are stuck for more than five minutes.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="lab11">
+    <div class="sec-head"><div class="sec-tag">Lab 1.1 · 30 minutes<a href="#">↑ top</a></div>
+      <h2>Meet your agent</h2>
+      <div class="sec-desc">See which tools you can reach, and ask plain-English questions of three domains.</div></div>
+
+    <ol class="steps">
+      <li><div><div class="st-t">Ask what the agent can reach</div>
+        <div class="prompt">List every MCP server and tool you can use. For each one, tell me whether it can read, write, or both.</div>
+      </div></li>
+      <li><div><div class="st-t">Ask Meraki about your branch</div>
+        <div class="prompt">Show me the devices in the Meraki network Pod-{{ n }}-Branch, their status, and how many wireless clients are connected right now.</div>
+      </div></li>
+      <li><div><div class="st-t">Ask the application for the inside-out view</div>
+        <div class="prompt">What is the error rate and p95 latency for the checkout service in namespace pod{{ n }} over the last hour? Are any services reporting errors?</div>
+      </div></li>
+      <li><div><div class="st-t">Ask ThousandEyes about your vantage point</div>
+        <div class="prompt">Is ThousandEyes agent pod{{ n }}-agent online? What tests run from it, and are any of them alerting?</div>
+      </div></li>
+      <li><div><div class="st-t">One question that spans all three</div>
+        <div class="prompt">Give me a one-paragraph health summary of Pod {{ n }}: branch devices, application service health, and network path performance from pod{{ n }}-agent. Cite which tool each fact came from.</div>
+      </div></li>
+      <li><div><div class="st-t">Ask the agent to show its work</div>
+        <div class="prompt">Which tool calls did you make to build that summary, and what did each return?</div>
+      </div></li>
+    </ol>
+
+    <h4>Checkpoint</h4>
+    <ul class="tick">
+      <li>My agent listed its tools and I know which are read-only</li>
+      <li>I got device status from Meraki, service health from the application, and test status from ThousandEyes</li>
+      <li>The cross-domain summary cites a source for each fact</li>
+    </ul>
+    <p><b>Discussion:</b> What would it have taken to answer the summary without the agent? Count the consoles and logins.</p>
+  </section>
+
+  <section id="lab12">
+    <div class="sec-head"><div class="sec-tag">Lab 1.2 · 45 minutes<a href="#">↑ top</a></div>
+      <h2>Define a journey SLO</h2>
+      <div class="sec-desc">The journey is checkout on your pod's sample shop. The test <code>pod{{ n }}-checkout</code> already exists and runs every 5 minutes from your branch agent and two Cloud Agents.</div></div>
+
+    <ol class="steps">
+      <li><div><div class="st-t">See the test</div>
+        <div class="prompt">List the ThousandEyes tests in this pod. For pod{{ n }}-checkout, which agents run it and what is the interval?</div>
+      </div></li>
+      <li><div><div class="st-t">Read the last three rounds</div>
+        <div class="prompt">Show the last three rounds of pod{{ n }}-checkout from each agent: total time, pass or fail, and the slowest step.</div>
+      </div></li>
+      <li><div><div class="st-t">Set the SLO</div>
+        <div class="st-d">Write it as: the share of checkout runs that succeed in under 3 seconds, over 28 days. Starting target is 99.5%.</div>
+        <table>
+          <tr><th>Question</th><th>Your answer</th></tr>
+          <tr><td>Test rounds per agent in 28 days at a 5-minute interval</td><td>8,064</td></tr>
+          <tr><td>Rounds across 3 agents</td><td>24,192</td></tr>
+          <tr><td>Error budget at 99.5% (rounds allowed to fail or run slow)</td><td>about 121</td></tr>
+          <tr><td>If 10 rounds fail in one hour, how much budget is left?</td><td class="blank"></td></tr>
+          <tr><td>At what burn rate would you page someone?</td><td class="blank"></td></tr>
+        </table>
+      </div></li>
+      <li><div><div class="st-t">Check your math with the agent</div>
+        <div class="prompt">My SLO for pod{{ n }}-checkout is 99.5% of runs under 3 seconds over 28 days, measured from 3 agents every 5 minutes. How many failed runs is my error budget, and how much is used so far?</div>
+      </div></li>
+    </ol>
+
+    <h4>Checkpoint</h4>
+    <ul class="tick">
+      <li>Test <code>pod{{ n }}-checkout</code> exists and has results from three agents</li>
+      <li>My SLO and error budget are written down and match the agent's math</li>
+    </ul>
+    <p><b>Discussion:</b> Why does the SLO measure checkout from outside, instead of the health of the MX or the web server?</p>
+  </section>
+
+  <section id="lab13">
+    <div class="sec-head"><div class="sec-tag">Lab 1.3 · 60 minutes<a href="#">↑ top</a></div>
+      <h2>Cross-domain diagnosis</h2>
+      <div class="sec-desc">Your proctor injects a fault. You are not told what or where. Users at your branch report that checkout is slow. Wait for the proctor before starting.</div></div>
+
+    <div class="warn"><span class="i">⏳</span><div>Do not start this lab until your proctor says the fault is in. Asking too early just proves the baseline is healthy.</div></div>
+
+    <ol class="steps">
+      <li><div><div class="st-t">Start where the user is</div>
+        <div class="prompt">Users at Pod {{ n }} branch say checkout is slow. Is pod{{ n }}-checkout outside its SLO right now? Compare the last hour with the hour before.</div>
+      </div></li>
+      <li><div><div class="st-t">Split the problem</div>
+        <div class="prompt">For pod{{ n }}-checkout, compare results from pod{{ n }}-agent with the Cloud Agents. Is the slowness seen from everywhere or only from the branch? Break the time into DNS, connect, network and server time.</div>
+      </div></li>
+      <li><div><div class="st-t">Follow the evidence into the domain it points to</div>
+        <div class="prompt">Show the network path from pod{{ n }}-agent to the sample app. At which hop does loss or latency start? Which SD-WAN edge and which uplink does that path use?</div>
+        <div class="prompt">Show application latency and error rate for the checkout service in namespace pod{{ n }} over the last hour. Which span got slower?</div>
+      </div></li>
+      <li><div><div class="st-t">Check the branch itself</div>
+        <div class="prompt">Show uplink status, loss and latency for both WAN uplinks on the Meraki MX in Pod-{{ n }}-Branch, and SD-WAN tunnel health for pod{{ n }}-edge1 and pod{{ n }}-edge2.</div>
+      </div></li>
+      <li><div><div class="st-t">Ask for a conclusion with evidence</div>
+        <div class="prompt">What is the most likely root cause of slow checkout at Pod {{ n }}? Give me the top two hypotheses, the evidence for and against each, and what single check would confirm the leading one.</div>
+      </div></li>
+    </ol>
+
+    <table>
+      <tr><th>Finding</th><th>Your answer</th></tr>
+      <tr><td>Which domain holds the fault?</td><td class="blank"></td></tr>
+      <tr><td>Which device, link or service?</td><td class="blank"></td></tr>
+      <tr><td>What metric proves it?</td><td class="blank"></td></tr>
+      <tr><td>Which tools gave the evidence?</td><td class="blank"></td></tr>
+      <tr><td>What fix would you propose (do not make it)?</td><td class="blank"></td></tr>
+    </table>
+
+    <h4>Checkpoint</h4>
+    <ul class="tick">
+      <li>I started from the user journey, not a device</li>
+      <li>I named the domain and the exact component, with evidence from at least two tools</li>
+      <li>My proctor confirmed the fault</li>
+    </ul>
+  </section>
+
+  <section id="lab14">
+    <div class="sec-head"><div class="sec-tag">Lab 1.4 · 30 minutes<a href="#">↑ top</a></div>
+      <h2>Ticket from the agent</h2>
+      <div class="sec-desc">Draft an incident an engineer could act on without asking a follow-up. Creating the ticket in ServiceNow is a later workshop — today you get the draft right.</div></div>
+
+    <ol class="steps">
+      <li><div><div class="st-t">Draft the incident, do not create it</div>
+        <div class="prompt">Draft a ServiceNow incident for the slow checkout at Pod {{ n }}. Include: a one-line summary, the affected user journey and SLO, impact (who and how many), start time, root cause hypothesis with evidence and the tools it came from, what has been ruled out, and a recommended next action. Set the assignment group to AgenticOps Pod {{ n }}. Do not create it yet.</div>
+      </div></li>
+      <li><div><div class="st-t">Review against this checklist</div>
+        <table>
+          <tr><th>A good agent ticket has</th><th>Present?</th></tr>
+          <tr><td>Impact stated in user terms (journey, users, sites)</td><td class="blank"></td></tr>
+          <tr><td>SLO and how much error budget the incident has used</td><td class="blank"></td></tr>
+          <tr><td>Start time and current status</td><td class="blank"></td></tr>
+          <tr><td>Evidence, each item tied to its source tool</td><td class="blank"></td></tr>
+          <tr><td>What was ruled out</td><td class="blank"></td></tr>
+          <tr><td>One clear recommended action, marked as not yet taken</td><td class="blank"></td></tr>
+        </table>
+      </div></li>
+    </ol>
+
+    <h4>Checkpoint</h4>
+    <ul class="tick">
+      <li>The draft states impact, SLO, evidence with sources, and a recommended action</li>
+      <li>Another person could start acting on it without questions</li>
+    </ul>
+    <p><b>Discussion:</b> This is where Workshop 2 picks up: the recommended action becomes a runbook, and the agent asks you to approve it.</p>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="sec-tag">Close<a href="#">↑ top</a></div>
+      <h2>Wrap-up</h2></div>
+    <ol class="steps">
+      <li><div>Which question today would have taken you longest without the agent?</div></li>
+      <li><div>Where did the agent get something wrong or vague, and how did you catch it?</div></li>
+      <li><div>Which journey in your own or your customer's environment would you put an SLO on first?</div></li>
+      <li><div>What would you need to trust an agent to fix the fault you found in Lab 1.3, not just find it?</div></li>
+    </ol>
+
+    <h3>Troubleshooting</h3>
+    <table>
+      <tr><th>Problem</th><th>Try this</th></tr>
+      <tr><td>Agent says a tool is unavailable</td><td>Ask it to list its tools again; if one is missing, tell your proctor</td></tr>
+      <tr><td>Agent answers about the wrong pod</td><td>Start with "For Pod {{ n }} only" and name the resource exactly</td></tr>
+      <tr><td>Agent invents a device or test name</td><td>Ask "which tool call returned that?"; if none, start a new chat</td></tr>
+      <tr><td>Write tools are refused</td><td>Expected. You are Tier 0 today</td></tr>
+    </table>
+  </section>
+
+  <footer>
+    {{ track_label }} · {{ track_title }} · Lab Guide<br>
+    Attendee guide · Scott Eddy, Cisco ThousandEyes
+  </footer>
+</div>
+
+<script>
+  function fallbackCopy(t){
+    var ta=document.createElement('textarea');
+    ta.value=t; ta.style.position='fixed'; ta.style.top='0'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try{document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    document.querySelectorAll('.prompt').forEach(function(p){
+      var text = p.textContent;
+      var b = document.createElement('button');
+      b.className = 'copy-btn'; b.type = 'button'; b.textContent = 'Copy';
+      b.addEventListener('click', function(){
+        var done = function(){
+          b.textContent = 'Copied!'; b.classList.add('done');
+          setTimeout(function(){ b.textContent = 'Copy'; b.classList.remove('done'); }, 1200);
+        };
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text); done(); });
+        } else { fallbackCopy(text); done(); }
+      });
+      p.appendChild(b);
+    });
+  });
+</script>
+</body>
+</html>
