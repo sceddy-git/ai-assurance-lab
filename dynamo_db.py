@@ -56,7 +56,8 @@ def save_user_credentials(
     company: Optional[str] = None,
     class_id: Optional[str] = None,
     te_account_group_id: Optional[str] = None,
-    te_user_id: Optional[str] = None
+    te_user_id: Optional[str] = None,
+    pod: Optional[int] = None,
 ) -> bool:
     """
     Save or update a user's encrypted MCP credentials.
@@ -161,6 +162,11 @@ def save_user_credentials(
             set_clauses.append("te_user_id = :te_user_id")
             expr_values[":te_user_id"] = te_user_id
 
+        # Workshop pod number. 0 is not a valid pod; only persist a real assignment.
+        if pod is not None:
+            set_clauses.append("pod = :pod")
+            expr_values[":pod"] = int(pod)
+
         # Set created_at if this is the first save
         set_clauses.insert(0, "#created = if_not_exists(#created, :created_at)")
         expr_values[":created_at"] = current_time
@@ -229,6 +235,7 @@ def get_user_credentials(email: str) -> Dict:
                 "class_id": None,
                 "te_account_group_id": None,
                 "te_user_id": None,
+                "pod": None,
                 "disabled": False
             }
         
@@ -246,6 +253,7 @@ def get_user_credentials(email: str) -> Dict:
             "class_id": item.get("class_id"),
             "te_account_group_id": item.get("te_account_group_id"),
             "te_user_id": item.get("te_user_id"),
+            "pod": int(item["pod"]) if item.get("pod") is not None else None,
             "disabled": bool(item.get("disabled", False))
         }
         
@@ -965,6 +973,7 @@ def list_credentials_by_class(class_id: str) -> list:
                 "disabled": bool(item.get('disabled', False)),
                 "te_account_group_id": item.get('te_account_group_id'),
                 "te_user_id": item.get('te_user_id'),
+                "pod": int(item["pod"]) if item.get("pod") is not None else None,
                 "te_connected": bool(item.get('te_connected', False)),
                 "meraki_connected": bool(item.get('meraki_connected', False)),
                 "splunk_connected": bool(item.get('splunk_connected', False)),
@@ -981,10 +990,13 @@ def list_credentials_by_class(class_id: str) -> list:
 # ============================================================================
 
 def create_class(class_id: str, name: str, location: str, class_date: str,
-                  join_token: str, created_by: str) -> bool:
+                  join_token: str, created_by: str, track: str = "aiday") -> bool:
     """Create a new scheduled class. class_date is stored as a plain string
     (e.g. 'YYYY-MM-DD') - display formatting only, not used for any
     automatic disable logic (disabling is always a manual proctor action).
+
+    `track` is `aiday` (default, live MCP), `ws1`, or `ws2`. Missing track on
+    older rows is treated as aiday by workshop_bridge.normalize_track().
     """
     table = get_classes_table()
     now = int(time.time())
@@ -998,8 +1010,24 @@ def create_class(class_id: str, name: str, location: str, class_date: str,
         "created_by": created_by,
         "created_at": now,
         "updated_at": now,
+        "track": track or "aiday",
+        "next_pod": 0,
     })
     return True
+
+
+def allocate_pod(class_id: str) -> int:
+    """Atomically assign the next pod number on this class (1, 2, 3, …)."""
+    if not class_id:
+        raise DynamoDBError("class_id is required to allocate a pod")
+    table = get_classes_table()
+    response = table.update_item(
+        Key={"class_id": class_id},
+        UpdateExpression="ADD next_pod :one",
+        ExpressionAttributeValues={":one": 1},
+        ReturnValues="UPDATED_NEW",
+    )
+    return int(response["Attributes"]["next_pod"])
 
 
 def get_class(class_id: str) -> Optional[Dict]:

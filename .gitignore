@@ -27,3 +27,6 @@ Prospect-Customer-Report*.csv
 Prospect-Customer-Report*.html
 *.png
 certificates/
+
+state/
+workshop_state/

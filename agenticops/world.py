@@ -1,0 +1,214 @@
+"""Per-pod world model.
+
+Fidelity rule 1: one source of truth. Every mock derives its domain view from
+this module and keeps no state of its own, which is what stops the domains
+disagreeing with each other.
+
+Locally the model is a JSON file per pod. In production it is Postgres or
+Redis with one key space per pod; the shape here is deliberately the same.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+STATE_DIR = Path(os.environ.get("AGENTICOPS_STATE_DIR", Path(__file__).resolve().parent.parent / "state"))
+ROUND_SECONDS = 300  # ThousandEyes rounds land every 5 minutes, as the guides assume
+
+# --------------------------------------------------------------------- paths
+#
+# The branch path model, written down once (open decision #1 in the plan).
+# Every scenario's evidence depends on which segments a given vantage point
+# traverses, so this is fixed before any scenario is authored.
+#
+#   pod agent --lan--> MX --(wan1|wan2)--> SD-WAN (edge1|edge2) --transit--> app
+#   cloud agent ------------------------- cloud_transit -------------------> app
+#
+# Variant A impairs mx_wan1, variant C impairs edge1. Both sit on the pod
+# agent's path and neither sits on the cloud agent's, which is what makes
+# "only your agent is slow" true for both. They are told apart by *which*
+# domain shows the impairment, not by the ThousandEyes result.
+
+SEGMENT_BASELINE: dict[str, dict[str, float]] = {
+    "lan": {"latency_ms": 1.0, "loss_pct": 0.0, "jitter_ms": 0.2},
+    "mx_wan1": {"latency_ms": 12.0, "loss_pct": 0.0, "jitter_ms": 1.0},
+    "mx_wan2": {"latency_ms": 18.0, "loss_pct": 0.0, "jitter_ms": 1.5},
+    "edge1": {"latency_ms": 8.0, "loss_pct": 0.0, "jitter_ms": 0.8},
+    "edge2": {"latency_ms": 11.0, "loss_pct": 0.0, "jitter_ms": 1.0},
+    "transit": {"latency_ms": 20.0, "loss_pct": 0.0, "jitter_ms": 2.0},
+    "cloud_transit": {"latency_ms": 14.0, "loss_pct": 0.0, "jitter_ms": 1.0},
+}
+
+APP_BASELINE: dict[str, float] = {
+    "server_time_ms": 180.0,
+    "db_span_ms": 40.0,
+    "error_rate_pct": 0.0,
+}
+
+WIRELESS_BASELINE: dict[str, float] = {
+    "rssi_dbm": -52.0,
+    "snr_db": 38.0,
+    "retry_pct": 2.0,
+}
+
+DNS_BASELINE_MS = 15.0
+HEALTHY_DNS = "10.10.0.10"
+
+
+def _round_index(at: float | None = None) -> int:
+    return int((at if at is not None else time.time()) // ROUND_SECONDS)
+
+
+@dataclass
+class Pod:
+    """One attendee's environment. Fifty of these per workshop."""
+
+    n: int
+    uplink_preference: str = "wan1"  # wan1 | wan2  (Meraki, Tier 2 write)
+    path_preference: str = "edge1"  # edge1 | edge2 (SD-WAN, Tier 2 write)
+    dhcp_primary_dns: str = HEALTHY_DNS
+    ap_5ghz_power: str = "max"  # max | min
+    band_steering: bool = True
+    app_flag_slow_db: bool = False
+    app_flag_checkout_errors: bool = False
+    segments: dict[str, dict[str, float]] = field(
+        default_factory=lambda: {k: dict(v) for k, v in SEGMENT_BASELINE.items()}
+    )
+    app: dict[str, float] = field(default_factory=lambda: dict(APP_BASELINE))
+    wireless: dict[str, float] = field(default_factory=lambda: dict(WIRELESS_BASELINE))
+    faults: list[str] = field(default_factory=list)
+
+    # ---------------------------------------------------------------- paths
+
+    def path_for(self, source: str) -> list[str]:
+        """Which segments a vantage point traverses to reach the application."""
+        if source == "cloud":
+            return ["cloud_transit"]
+        mx = "mx_wan1" if self.uplink_preference == "wan1" else "mx_wan2"
+        edge = "edge1" if self.path_preference == "edge1" else "edge2"
+        return ["lan", mx, edge, "transit"]
+
+    # ------------------------------------------------------------ measuring
+
+    def _noise(self, key: str, at: float | None = None) -> random.Random:
+        """Fixed seed per pod, per round, per metric, so rehearsals repeat."""
+        return random.Random(f"{self.n}:{_round_index(at)}:{key}")
+
+    def measure(self, source: str = "pod", at: float | None = None) -> dict[str, float | bool]:
+        """One ThousandEyes-style test round from a vantage point."""
+        rng = self._noise(f"measure:{source}", at)
+        path = self.path_for(source)
+
+        network_ms = 0.0
+        jitter_ms = 0.0
+        survive = 1.0
+        for name in path:
+            seg = self.segments[name]
+            network_ms += seg["latency_ms"] * rng.uniform(0.94, 1.06)
+            jitter_ms += seg["jitter_ms"]
+            survive *= 1.0 - (seg["loss_pct"] / 100.0)
+        loss_pct = round((1.0 - survive) * 100.0, 2)
+
+        dns_ms = DNS_BASELINE_MS * rng.uniform(0.8, 1.2)
+        if self.dhcp_primary_dns != HEALTHY_DNS and source == "pod":
+            # Resolver is unreachable; the client falls back after a timeout,
+            # and a slice of rounds give up entirely.
+            dns_ms = 2500.0 * rng.uniform(0.9, 1.1)
+
+        server_ms = self.app["server_time_ms"] * rng.uniform(0.95, 1.05)
+        if self.app_flag_slow_db:
+            server_ms += 2000.0
+
+        error_rate = self.app["error_rate_pct"]
+        failed = rng.uniform(0, 100) < max(loss_pct * 1.5, error_rate)
+        if self.dhcp_primary_dns != HEALTHY_DNS and source == "pod":
+            failed = failed or rng.uniform(0, 100) < 25.0
+
+        return {
+            "source": source,
+            "round": _round_index(at),
+            "dns_time_ms": round(dns_ms, 1),
+            "connect_time_ms": round(network_ms * 0.45, 1),
+            "network_time_ms": round(network_ms, 1),
+            "server_time_ms": round(server_ms, 1),
+            "total_time_ms": round(dns_ms + network_ms + server_ms, 1),
+            "loss_pct": loss_pct,
+            "jitter_ms": round(jitter_ms, 2),
+            "available": not failed,
+        }
+
+    def hops(self, source: str = "pod", at: float | None = None) -> list[dict[str, float | str]]:
+        """Path visualization. The hop where loss begins is the whole point."""
+        rng = self._noise(f"hops:{source}", at)
+        labels = {
+            "lan": f"pod{self.n}-switch",
+            "mx_wan1": f"Pod-{self.n}-Branch MX wan1",
+            "mx_wan2": f"Pod-{self.n}-Branch MX wan2",
+            "edge1": f"pod{self.n}-edge1",
+            "edge2": f"pod{self.n}-edge2",
+            "transit": "transit-isp",
+            "cloud_transit": "cloud-transit",
+        }
+        out: list[dict[str, float | str]] = []
+        cumulative = 0.0
+        for i, name in enumerate(self.path_for(source), start=1):
+            seg = self.segments[name]
+            cumulative += seg["latency_ms"] * rng.uniform(0.95, 1.05)
+            out.append(
+                {
+                    "hop": i,
+                    "segment": name,
+                    "device": labels[name],
+                    "latency_ms": round(cumulative, 1),
+                    "loss_pct": round(seg["loss_pct"], 2),
+                }
+            )
+        out.append(
+            {
+                "hop": len(out) + 1,
+                "segment": "app",
+                "device": f"checkout.pod{self.n}.lab",
+                "latency_ms": round(cumulative, 1),
+                "loss_pct": 0.0,
+            }
+        )
+        return out
+
+    def history(self, source: str = "pod", rounds: int = 12) -> list[dict[str, float | bool]]:
+        """Recent rounds. Pre-fault history is healthy by construction, because
+        faults live in the current state and history is recomputed from seed."""
+        now = time.time()
+        return [
+            self.measure(source, at=now - (rounds - i) * ROUND_SECONDS)
+            for i in range(rounds)
+        ]
+
+    # ------------------------------------------------------------ lifecycle
+
+    @property
+    def path_file(self) -> Path:
+        return STATE_DIR / f"pod-{self.n}.json"
+
+    def save(self) -> None:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        self.path_file.write_text(json.dumps(asdict(self), indent=2))
+
+    @classmethod
+    def load(cls, n: int) -> "Pod":
+        path = STATE_DIR / f"pod-{n}.json"
+        if not path.exists():
+            pod = cls(n=n)
+            pod.save()
+            return pod
+        return cls(**json.loads(path.read_text()))
+
+    @classmethod
+    def reset(cls, n: int) -> "Pod":
+        pod = cls(n=n)
+        pod.save()
+        return pod

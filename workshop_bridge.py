@@ -1,0 +1,204 @@
+"""Workshop track helpers for the AI Assurance platform.
+
+AI Day never imports the gateway on its chat path. Missing or unknown
+`track` is treated as `aiday` so existing classes keep today's behaviour.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+TRACKS = ("aiday", "ws1", "ws2")
+WORKSHOP_TRACKS = ("ws1", "ws2")
+
+TRACK_LABELS = {
+    "aiday": "AI Day",
+    "ws1": "Workshop 1",
+    "ws2": "Workshop 2",
+}
+
+
+def normalize_track(raw: Optional[str]) -> str:
+    track = (raw or "aiday").strip().lower()
+    return track if track in TRACKS else "aiday"
+
+
+def is_workshop(track: Optional[str]) -> bool:
+    return normalize_track(track) in WORKSHOP_TRACKS
+
+
+def class_track(cls: Optional[dict]) -> str:
+    return normalize_track((cls or {}).get("track"))
+
+
+# Scope parameters are stamped by the gateway. They are omitted from the
+# Bedrock schema so the model cannot point a call at someone else's pod.
+BEDROCK_TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "list_tests",
+        "description": "List ThousandEyes tests in this pod's account group.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "list_cloud_enterprise_agents",
+        "description": "List Enterprise and Cloud Agents this pod can use.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_detailed_test_results",
+        "description": "Latest HTTP test round from one agent, split into DNS, connect, network and server time.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "test_name": {"type": "string"},
+                "agent_name": {"type": "string", "description": "podN-agent or a Cloud Agent name such as Ashburn, VA (Cloud)"},
+            },
+            "required": ["test_name", "agent_name"],
+        },
+    },
+    {
+        "name": "get_test_history",
+        "description": "Recent rounds for one test from one agent.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "test_name": {"type": "string"},
+                "agent_name": {"type": "string"},
+                "rounds": {"type": "integer"},
+            },
+            "required": ["test_name", "agent_name"],
+        },
+    },
+    {
+        "name": "get_path_visualization_results",
+        "description": "Hop-by-hop path. The hop where loss begins is the diagnostic.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "test_name": {"type": "string"},
+                "agent_name": {"type": "string"},
+            },
+            "required": ["test_name", "agent_name"],
+        },
+    },
+    {
+        "name": "meraki_list_devices",
+        "description": "Devices in this pod's branch Meraki network.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "meraki_uplink_status",
+        "description": "WAN1/WAN2 loss and latency, and which uplink is preferred.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "meraki_wireless_client_status",
+        "description": "Wireless clients at the branch, including Dana's laptop.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "meraki_dhcp_settings",
+        "description": "DHCP DNS servers handed to clients on the branch VLAN.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "meraki_set_uplink_preference",
+        "description": "WRITE, Tier 2. Move branch traffic to wan1 or wan2.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"preference": {"type": "string", "enum": ["wan1", "wan2"]}},
+            "required": ["preference"],
+        },
+    },
+    {
+        "name": "meraki_set_dhcp_dns",
+        "description": "WRITE, Tier 2. Set the DHCP scope's primary DNS server.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"primary_dns": {"type": "string"}},
+            "required": ["primary_dns"],
+        },
+    },
+    {
+        "name": "sdwan_list_devices",
+        "description": "SD-WAN edges at this pod's site.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "sdwan_tunnel_health",
+        "description": "Loss, latency and jitter per SD-WAN tunnel.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "sdwan_control_connections",
+        "description": "SD-WAN control-plane state.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "sdwan_set_path_preference",
+        "description": "WRITE, Tier 2. Move application traffic onto edge1 or edge2.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"preference": {"type": "string", "enum": ["edge1", "edge2"]}},
+            "required": ["preference"],
+        },
+    },
+    {
+        "name": "apm_service_latency",
+        "description": "Latency and error rate for the sample shop services.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "apm_spans",
+        "description": "Span breakdown for the checkout transaction, including feature flags.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+]
+
+
+def workshop_system_prompt(pod: int, track: str) -> str:
+    label = TRACK_LABELS.get(normalize_track(track), track)
+    return (
+        f"\n\nYou are the Observer agent for this student's simulated branch "
+        f"(pod {pod}) in {label}. You are at autonomy Tier 0: read tools only. "
+        "Write tools exist but the gateway will refuse them until a Tier 2 agent "
+        "is selected; that refusal is expected and should be shown to the student.\n"
+        "Scope (aid, network_id, site_id, namespace) is stamped server-side. "
+        "Never invent or override those values.\n"
+        f"This pod's checkout test is named pod{pod}-checkout. The branch agent "
+        f"is pod{pod}-agent. Cloud Agents include 'Ashburn, VA (Cloud)'.\n"
+        "ThousandEyes, Meraki, SD-WAN and APM describe one path to the same "
+        "application. When investigating slowness, compare the pod agent to a "
+        "Cloud Agent, then check which domain owns the impairment.\n"
+        "Do not mention that the telemetry is simulated unless the student asks."
+    )
+
+
+def call_workshop_tool(pod: int, tool: str, arguments: Optional[dict] = None) -> Any:
+    from agenticops.gateway import Gateway, PolicyDenied
+
+    gw = Gateway(int(pod), tier=0, actor=f"pod{pod}-observer")
+    try:
+        return gw.call_sync(tool, **(arguments or {}))
+    except PolicyDenied as exc:
+        return {"error": str(exc), "denied": True}
+
+
+def fire_scenario(pod: int, scenario_key: str) -> dict:
+    from agenticops.scenarios import SCENARIOS
+    from agenticops.world import Pod
+
+    scenario = SCENARIOS.get(scenario_key)
+    if scenario is None:
+        raise ValueError(f"unknown scenario {scenario_key!r}")
+    pod_obj = Pod.load(int(pod))
+    scenario.fire(pod_obj)
+    pod_obj.save()
+    return {"pod": int(pod), "scenario": scenario_key, "faults": list(pod_obj.faults)}
+
+
+def reset_pod(pod: int) -> dict:
+    from agenticops.world import Pod
+
+    Pod.reset(int(pod))
+    return {"pod": int(pod), "faults": []}

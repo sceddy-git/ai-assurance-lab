@@ -9,6 +9,13 @@ import logging
 import re
 import secrets
 import time
+
+from dotenv import load_dotenv
+
+# START_DEV.sh does not export .env into the process. Production sets these
+# via systemd EnvironmentFile, so load_dotenv() is a no-op there (it will
+# not override variables already in the environment).
+load_dotenv()
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -50,8 +57,47 @@ from dynamo_db import (
     list_classes,
     update_class_status,
     delete_class,
+    allocate_pod,
     DynamoDBError
 )
+try:
+    from workshop_bridge import (
+        BEDROCK_TOOLS as WORKSHOP_BEDROCK_TOOLS,
+        class_track,
+        is_workshop,
+        normalize_track,
+        workshop_system_prompt,
+        call_workshop_tool,
+        fire_scenario,
+        reset_pod,
+    )
+except Exception:
+    logging.getLogger(__name__).exception(
+        "workshop_bridge failed to import; workshops disabled, AI Day continues"
+    )
+    WORKSHOP_BEDROCK_TOOLS = []
+
+    def class_track(cls=None):
+        return "aiday"
+
+    def is_workshop(track=None):
+        return False
+
+    def normalize_track(raw=None):
+        return "aiday"
+
+    def workshop_system_prompt(*a, **k):
+        return ""
+
+    def call_workshop_tool(*a, **k):
+        raise RuntimeError("workshops unavailable")
+
+    def fire_scenario(*a, **k):
+        raise RuntimeError("workshops unavailable")
+
+    def reset_pod(*a, **k):
+        raise RuntimeError("workshops unavailable")
+
 from crypto import EncryptionError
 from mcp_client import (
     list_mcp_tools,
@@ -526,6 +572,35 @@ def new_ao_telemetry_pool():
     about a slow Splunk call finishing late in an abandoned thread, only
     that it doesn't block *this* request) once the chat response is sent."""
     return ThreadPoolExecutor(max_workers=1, thread_name_prefix="ao-telemetry")
+
+
+def _workshops_enabled() -> bool:
+    """Kill switch. Default off so a production git-pull cannot send AI Day
+    traffic through mocks unless someone explicitly sets WORKSHOP_ENABLED."""
+    return os.getenv("WORKSHOP_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _workshop_context(credentials):
+    """Return (use_mocks, track, pod). Missing track is aiday. Any error
+    fails closed to AI Day so a workshop bug cannot take down /api/chat."""
+    try:
+        class_id = credentials.get("class_id")
+        if not class_id:
+            return False, "aiday", None
+        cls = get_class(class_id)
+        track = class_track(cls)
+        if not is_workshop(track):
+            return False, track, None
+        if not _workshops_enabled():
+            return False, track, None
+        pod = credentials.get("pod")
+        if not pod:
+            logger.error("Workshop class %s has student without a pod; refusing tools", class_id)
+            return False, track, None
+        return True, track, int(pod)
+    except Exception:
+        logger.exception("Workshop context failed; falling back to AI Day routing")
+        return False, "aiday", None
 
 
 def _build_system_prompt(meraki_org_id=None):
@@ -1283,38 +1358,52 @@ def chat():
         # rather than proxying REST calls ourselves).
         available_tools = []
         tool_routing = {}  # tool_name -> (mcp_url, token, require_token, verify_tls)
-        
-        if te_token:
-            try:
-                te_tools = list_mcp_tools(THOUSANDEYES_MCP_URL, te_token)
-                for tool in te_tools:
-                    available_tools.append(tool)
-                    tool_routing[tool['name']] = (THOUSANDEYES_MCP_URL, te_token, True, True)
-            except MCPClientError as e:
-                logger.warning(f"Failed to list ThousandEyes MCP tools for {email}: {e}")
-        
-        if meraki_token:
-            try:
-                meraki_tools = list_mcp_tools(MERAKI_MCP_URL, meraki_token)
-                for tool in meraki_tools:
-                    available_tools.append(tool)
-                    tool_routing[tool['name']] = (MERAKI_MCP_URL, meraki_token, True, True)
-            except MCPClientError as e:
-                logger.warning(f"Failed to list Meraki MCP tools for {email}: {e}")
-        
-        # Splunk's MCP server URL is student-configured (their own laptop via
-        # a tunnel, or a facilitator-hosted shared server), and some setups
-        # don't require an auth token, so we don't gate on one being present.
-        # verify_tls is skipped only if the student explicitly opted in on
-        # the Credentials page (self-signed cert servers, e.g. Splunk "Show").
-        if splunk_url:
-            try:
-                splunk_tools = list_mcp_tools(splunk_url, splunk_token, require_token=False, verify_tls=not splunk_skip_tls_verify)
-                for tool in splunk_tools:
-                    available_tools.append(tool)
-                    tool_routing[tool['name']] = (splunk_url, splunk_token, False, not splunk_skip_tls_verify)
-            except MCPClientError as e:
-                logger.warning(f"Failed to list Splunk MCP tools for {email}: {e}")
+        use_workshop, workshop_track, workshop_pod = _workshop_context(credentials)
+
+        if use_workshop:
+            # Workshop classes never touch hosted TE/Meraki MCP, even if the
+            # student still has tokens from a prior AI Day.
+            available_tools = list(WORKSHOP_BEDROCK_TOOLS)
+        elif is_workshop(workshop_track):
+            # Workshop class, but flag is off or join never assigned a pod.
+            # Do not fall through to live ThousandEyes.
+            logger.warning(
+                "Workshop student %s is not on mocks (flag=%s pod=%s); refusing tools",
+                email, _workshops_enabled(), workshop_pod,
+            )
+            available_tools = []
+        else:
+            if te_token:
+                try:
+                    te_tools = list_mcp_tools(THOUSANDEYES_MCP_URL, te_token)
+                    for tool in te_tools:
+                        available_tools.append(tool)
+                        tool_routing[tool['name']] = (THOUSANDEYES_MCP_URL, te_token, True, True)
+                except MCPClientError as e:
+                    logger.warning(f"Failed to list ThousandEyes MCP tools for {email}: {e}")
+
+            if meraki_token:
+                try:
+                    meraki_tools = list_mcp_tools(MERAKI_MCP_URL, meraki_token)
+                    for tool in meraki_tools:
+                        available_tools.append(tool)
+                        tool_routing[tool['name']] = (MERAKI_MCP_URL, meraki_token, True, True)
+                except MCPClientError as e:
+                    logger.warning(f"Failed to list Meraki MCP tools for {email}: {e}")
+
+            # Splunk's MCP server URL is student-configured (their own laptop via
+            # a tunnel, or a facilitator-hosted shared server), and some setups
+            # don't require an auth token, so we don't gate on one being present.
+            # verify_tls is skipped only if the student explicitly opted in on
+            # the Credentials page (self-signed cert servers, e.g. Splunk "Show").
+            if splunk_url:
+                try:
+                    splunk_tools = list_mcp_tools(splunk_url, splunk_token, require_token=False, verify_tls=not splunk_skip_tls_verify)
+                    for tool in splunk_tools:
+                        available_tools.append(tool)
+                        tool_routing[tool['name']] = (splunk_url, splunk_token, False, not splunk_skip_tls_verify)
+                except MCPClientError as e:
+                    logger.warning(f"Failed to list Splunk MCP tools for {email}: {e}")
         
         # Build messages for Claude. If there are attachments, the user turn
         # becomes a list of content blocks (images/extracted text + the
@@ -1417,7 +1506,16 @@ def chat():
         # the model - the actual conversation history is `messages`, not this.
         turn_steps = []
         content = []
-        system_prompt = _build_system_prompt(meraki_org_id)
+        if use_workshop:
+            now_utc = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
+            system_prompt = (
+                f"The current date and time is {now_utc}. Use this as \"now\" whenever you "
+                "need to reason about or compute relative time windows.\n\n"
+                + HTML_OUTPUT_SYSTEM_PROMPT
+                + workshop_system_prompt(workshop_pod, workshop_track)
+            )
+        else:
+            system_prompt = _build_system_prompt(meraki_org_id)
         active_model_id = CLAUDE_MODEL_ID_HTML if _wants_html_output(user_message) else CLAUDE_MODEL_ID
 
         def generate():
@@ -1548,20 +1646,36 @@ def chat():
                         # Route to the MCP server (ThousandEyes or Meraki) that advertised this tool
                         tool_module = None
                         try:
-                            routing = tool_routing.get(tool_name)
-                            if not routing:
-                                tool_result = {"error": f"Unknown tool: {tool_name}"}
-                            else:
-                                mcp_url, mcp_token, require_token, verify_tls = routing
-                                if mcp_url == THOUSANDEYES_MCP_URL:
-                                    tool_module = 'te'
-                                elif mcp_url == MERAKI_MCP_URL:
-                                    tool_module = 'meraki'
-                                elif splunk_url and mcp_url == splunk_url:
-                                    tool_module = 'splunk'
+                            if use_workshop:
+                                tool_module = {
+                                    "list_tests": "te", "list_cloud_enterprise_agents": "te",
+                                    "get_detailed_test_results": "te", "get_test_history": "te",
+                                    "get_path_visualization_results": "te",
+                                    "meraki_list_devices": "meraki", "meraki_uplink_status": "meraki",
+                                    "meraki_wireless_client_status": "meraki", "meraki_dhcp_settings": "meraki",
+                                    "meraki_set_uplink_preference": "meraki", "meraki_set_dhcp_dns": "meraki",
+                                    "sdwan_list_devices": "sdwan", "sdwan_tunnel_health": "sdwan",
+                                    "sdwan_control_connections": "sdwan", "sdwan_set_path_preference": "sdwan",
+                                    "apm_service_latency": "apm", "apm_spans": "apm",
+                                }.get(tool_name)
                                 if tool_module:
                                     modules_used.add(tool_module)
-                                tool_result = _call_mcp_tool_with_fixups(mcp_url, mcp_token, tool_name, tool_input, require_token=require_token, verify_tls=verify_tls)
+                                tool_result = call_workshop_tool(workshop_pod, tool_name, tool_input or {})
+                            else:
+                                routing = tool_routing.get(tool_name)
+                                if not routing:
+                                    tool_result = {"error": f"Unknown tool: {tool_name}"}
+                                else:
+                                    mcp_url, mcp_token, require_token, verify_tls = routing
+                                    if mcp_url == THOUSANDEYES_MCP_URL:
+                                        tool_module = 'te'
+                                    elif mcp_url == MERAKI_MCP_URL:
+                                        tool_module = 'meraki'
+                                    elif splunk_url and mcp_url == splunk_url:
+                                        tool_module = 'splunk'
+                                    if tool_module:
+                                        modules_used.add(tool_module)
+                                    tool_result = _call_mcp_tool_with_fixups(mcp_url, mcp_token, tool_name, tool_input, require_token=require_token, verify_tls=verify_tls)
                         except MCPClientError as e:
                             logger.error(f"Tool execution error for {tool_name}: {e}")
                             tool_result = {"error": f"Tool execution failed: {str(e)}"}
@@ -2604,7 +2718,8 @@ def admin_classes():
     return render_template(
         'admin_classes.html', email=user_email,
         te_admin_configured=thousandeyes_admin.is_org_token(_get_te_admin_token()),
-        te_admin_org_name=thousandeyes_admin.REQUIRED_ORG_NAME
+        te_admin_org_name=thousandeyes_admin.REQUIRED_ORG_NAME,
+        workshops_enabled=_workshops_enabled(),
     )
 
 
@@ -2622,7 +2737,7 @@ def api_list_classes():
             except Exception as e:
                 logger.warning(f"Could not count roster for class {c.get('class_id')}: {e}")
                 c['enrolled_count'] = None
-        return jsonify({'status': 'success', 'classes': classes})
+        return jsonify({'status': 'success', 'classes': classes, 'workshops_enabled': _workshops_enabled()})
     except Exception as e:
         logger.error(f"Error listing classes: {str(e)}")
         return jsonify({'error': str(e)}), 500
@@ -2639,6 +2754,9 @@ def api_create_class():
     name = (data.get('name') or '').strip()
     location = (data.get('location') or '').strip()
     class_date = (data.get('class_date') or '').strip()
+    track = normalize_track(data.get('track'))
+    if not _workshops_enabled():
+        track = "aiday"
 
     if not name:
         return jsonify({'error': 'Class name is required'}), 400
@@ -2647,9 +2765,9 @@ def api_create_class():
     join_token = secrets.token_urlsafe(24)
 
     try:
-        create_class(class_id, name, location, class_date, join_token, user_email)
+        create_class(class_id, name, location, class_date, join_token, user_email, track=track)
         join_url = f"{APP_URL}/join/{join_token}"
-        return jsonify({'status': 'success', 'class_id': class_id, 'join_url': join_url})
+        return jsonify({'status': 'success', 'class_id': class_id, 'join_url': join_url, 'track': track})
     except Exception as e:
         logger.error(f"Error creating class: {str(e)}")
         return jsonify({'error': str(e)}), 500
@@ -2711,6 +2829,67 @@ def api_class_roster(class_id):
     except Exception as e:
         logger.error(f"Error loading roster for class {class_id}: {str(e)}")
         return jsonify({'error': str(e)}), 500
+
+
+def _proctor_workshop_class(class_id: str):
+    """Return (cls, error_response) for workshop-only proctor actions."""
+    cls = get_class(class_id)
+    if not cls:
+        return None, (jsonify({'error': 'Class not found'}), 404)
+    if not is_workshop(class_track(cls)):
+        return None, (jsonify({'error': 'This class is AI Day — workshop controls do not apply'}), 400)
+    if not _workshops_enabled():
+        return None, (jsonify({'error': 'Workshops are disabled (WORKSHOP_ENABLED). AI Day is unaffected.'}), 503)
+    return cls, None
+
+
+@app.route('/api/admin/classes/<class_id>/workshop/fire', methods=['POST'])
+@login_required
+def api_workshop_fire(class_id):
+    user_email = session.get('user_email', '')
+    if not _is_proctor(user_email):
+        return jsonify({'error': 'Access denied'}), 403
+    cls, err = _proctor_workshop_class(class_id)
+    if err:
+        return err
+    scenario = (request.get_json(silent=True) or {}).get('scenario')
+    if not scenario:
+        return jsonify({'error': 'scenario is required'}), 400
+    roster = list_credentials_by_class(class_id)
+    fired = []
+    errors = []
+    for student in roster:
+        pod = student.get('pod')
+        if not pod:
+            continue
+        try:
+            fire_scenario(int(pod), scenario)
+            fired.append({'email': student['email'], 'pod': int(pod)})
+        except Exception as e:
+            errors.append({'email': student.get('email'), 'error': str(e)})
+    logger.info("Proctor %s fired %s on class %s (%s pods)", user_email, scenario, class_id, len(fired))
+    return jsonify({'status': 'success', 'scenario': scenario, 'fired': fired, 'errors': errors})
+
+
+@app.route('/api/admin/classes/<class_id>/workshop/reset', methods=['POST'])
+@login_required
+def api_workshop_reset(class_id):
+    user_email = session.get('user_email', '')
+    if not _is_proctor(user_email):
+        return jsonify({'error': 'Access denied'}), 403
+    cls, err = _proctor_workshop_class(class_id)
+    if err:
+        return err
+    roster = list_credentials_by_class(class_id)
+    reset = []
+    for student in roster:
+        pod = student.get('pod')
+        if not pod:
+            continue
+        reset_pod(int(pod))
+        reset.append({'email': student['email'], 'pod': int(pod)})
+    logger.info("Proctor %s reset class %s (%s pods)", user_email, class_id, len(reset))
+    return jsonify({'status': 'success', 'reset': reset})
 
 
 @app.route('/api/admin/classes/<class_id>/disable', methods=['POST'])
@@ -2921,33 +3100,51 @@ def api_join_class(join_token):
         return jsonify({'error': 'Could not create your account. Please tell your proctor.'}), 500
 
     te_status = 'skipped'
+    track = class_track(cls)
+    workshop_join = is_workshop(track) and _workshops_enabled()
     try:
-        save_user_credentials(email, company=company or None, class_id=cls['class_id'])
+        if workshop_join:
+            existing = get_user_credentials(email)
+            if existing.get("class_id") == cls["class_id"] and existing.get("pod"):
+                pod = int(existing["pod"])
+            else:
+                pod = allocate_pod(cls["class_id"])
+                from agenticops.world import Pod
+                Pod.reset(pod)
+            save_user_credentials(
+                email, company=company or None, class_id=cls["class_id"], pod=pod
+            )
+            te_status = "skipped_workshop"
+        else:
+            save_user_credentials(email, company=company or None, class_id=cls["class_id"])
     except Exception as e:
         logger.warning(f"Could not save roster metadata for {email}: {e}")
 
-    te_admin_token = _get_te_admin_token()
-    if te_admin_token:
-        try:
-            result = thousandeyes_admin.provision_student(te_admin_token, full_name, email)
-            save_user_credentials(
-                email,
-                te_account_group_id=result['account_group_id'],
-                te_user_id=result['user_id']
-            )
-            te_status = 'provisioned'
-        except thousandeyes_admin.WrongOrganizationError as e:
-            # Never provision into the wrong org - refuse and move on. The
-            # student's Cognito account was already created above, so this
-            # is a partial success (login works, TE doesn't), not a hard
-            # failure of the whole signup.
-            logger.error(f"TE auto-provisioning refused for {email}: {e}")
-            te_status = 'wrong_org'
-        except thousandeyes_admin.ThousandEyesAdminError as e:
-            logger.warning(f"TE auto-provisioning failed for {email}: {e}")
-            te_status = 'failed'
+    if is_workshop(track) and not workshop_join:
+        te_status = "skipped_workshop_disabled"
+    elif not workshop_join:
+        te_admin_token = _get_te_admin_token()
+        if te_admin_token:
+            try:
+                result = thousandeyes_admin.provision_student(te_admin_token, full_name, email)
+                save_user_credentials(
+                    email,
+                    te_account_group_id=result['account_group_id'],
+                    te_user_id=result['user_id']
+                )
+                te_status = 'provisioned'
+            except thousandeyes_admin.WrongOrganizationError as e:
+                # Never provision into the wrong org - refuse and move on. The
+                # student's Cognito account was already created above, so this
+                # is a partial success (login works, TE doesn't), not a hard
+                # failure of the whole signup.
+                logger.error(f"TE auto-provisioning refused for {email}: {e}")
+                te_status = 'wrong_org'
+            except thousandeyes_admin.ThousandEyesAdminError as e:
+                logger.warning(f"TE auto-provisioning failed for {email}: {e}")
+                te_status = 'failed'
 
-    logger.info(f"Self-registered {email} into class {cls['class_id']} (TE: {te_status})")
+    logger.info(f"Self-registered {email} into class {cls['class_id']} (TE: {te_status}, track: {track})")
     return jsonify({'status': 'success', 'email': email, 'te_provisioning': te_status})
 
 
