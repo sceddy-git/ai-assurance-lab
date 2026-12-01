@@ -867,22 +867,16 @@ bedrock_client = boto3.client(
     config=BotoConfig(connect_timeout=10, read_timeout=45, retries={'max_attempts': 2})
 )
 
-# Claude Haiku 4.5 - chosen for cost/latency over Sonnet across 40 concurrent
-# students running many small tool-calling turns per lab. Override via env
-# var if a future lab needs Sonnet's extra capability for a specific module.
-CLAUDE_MODEL_ID = os.getenv('CLAUDE_MODEL_ID', 'us.anthropic.claude-haiku-4-5-20251001-v1:0')
+# Claude Haiku 5.5 - tool-calling loop (parameter selection, many small
+# turns). Faster and cheaper than 4.5; override via CLAUDE_MODEL_ID.
+CLAUDE_MODEL_ID = os.getenv('CLAUDE_MODEL_ID', 'us.anthropic.claude-haiku-5-5')
 
-# Sonnet 4.5 is used ONLY for turns that look like they're asking for a
-# polished HTML artifact (report/dashboard/deck/narrative - see
-# _wants_html_output below). Haiku handles the tool-calling loop fine for
-# API parameter selection, but a real session (2026-11-09) showed it can
-# write subtly broken HTML/CSS/JS for interactive output (e.g. combining
-# overflow:auto + scroll-snap with a JS transform-based carousel, which
-# rendered slide 1 but left every other slide blank). Those turns are
-# single-shot generation (not tool-looping), so Sonnet's extra latency cost
-# is low-risk against the 140s wall-clock budget, unlike applying it to
-# every turn.
-CLAUDE_MODEL_ID_HTML = os.getenv('CLAUDE_MODEL_ID_HTML', 'us.anthropic.claude-sonnet-4-5-20250929-v1:0')
+# Sonnet 5.5 writes the student's final answer after tools return, and is
+# also used for HTML artifacts (report/dashboard/deck). Haiku stays on the
+# tool loop so 40 concurrent students do not serialize on Sonnet. Set
+# CLAUDE_MODEL_ID_ANSWER equal to CLAUDE_MODEL_ID to disable the hybrid pass.
+CLAUDE_MODEL_ID_HTML = os.getenv('CLAUDE_MODEL_ID_HTML', 'us.anthropic.claude-sonnet-5-5')
+CLAUDE_MODEL_ID_ANSWER = os.getenv('CLAUDE_MODEL_ID_ANSWER', 'us.anthropic.claude-sonnet-5-5')
 
 # max_tokens for the tool-calling loop's ordinary turns (parameter selection,
 # summarizing tool results, etc.) - 4096 is plenty for that and keeps
@@ -919,6 +913,14 @@ def _wants_html_output(user_message: str) -> bool:
     artifact, so it should use CLAUDE_MODEL_ID_HTML instead of the default
     CLAUDE_MODEL_ID for this turn's Bedrock calls."""
     return bool(user_message and _HTML_OUTPUT_TRIGGER_RE.search(user_message))
+
+
+def _disable_thinking_if_needed(request_body: dict, model_id: str) -> None:
+    """Haiku/Sonnet 5.5 turn adaptive thinking on by default. That is extra
+    latency on every tool-parameter turn; off for the lab loop."""
+    mid = model_id or ""
+    if "claude-haiku-5-5" in mid or "claude-sonnet-5-5" in mid or "claude-sonnet-4-6" in mid:
+        request_body["thinking"] = {"type": "disabled"}
 
 # Optional Splunk AO observability - safe no-op if SPLUNK_AO_REALM/
 # SPLUNK_AO_O11Y_TOKEN aren't set.
@@ -1804,7 +1806,7 @@ def chat():
             Any exception here can't be caught by chat()'s outer try/except
             (that only covers code before streaming starts, which is why
             this has its own try/except yielding an ERROR: line)."""
-            nonlocal content, total_tools_used, messages, ao_last_span_id, turn_input_tokens, turn_output_tokens, turn_steps
+            nonlocal content, total_tools_used, messages, ao_last_span_id, turn_input_tokens, turn_output_tokens, turn_steps, active_model_id
             try:
                 for iteration in range(MAX_TOOL_ITERATIONS):
                     if time.monotonic() - chat_loop_started_at > CHAT_WALL_CLOCK_BUDGET_SECONDS:
@@ -1823,6 +1825,7 @@ def chat():
                     }
                     if available_tools:
                         request_body["tools"] = available_tools
+                    _disable_thinking_if_needed(request_body, active_model_id)
 
                     try:
                         response = bedrock_client.invoke_model(
@@ -1997,11 +2000,6 @@ def chat():
                 else:
                     logger.warning(f"Hit max tool iterations ({MAX_TOOL_ITERATIONS}) for {email}")
 
-                assistant_message = next(
-                    (c.get('text', '') for c in content if c.get('type') == 'text'),
-                    'The assistant used tools but did not return a final text response. Please try rephrasing your question.'
-                )
-
                 # If we stopped (wall-clock budget or MAX_TOOL_ITERATIONS) while
                 # Claude's last response still had a tool call it never got to
                 # execute, `content` here is that half-finished turn: often just a
@@ -2019,6 +2017,72 @@ def chat():
                 # one request keep going without the student noticing anything but
                 # a slightly longer wait.
                 truncated = any(c.get('type') == 'tool_use' for c in content)
+
+                # Hybrid: Haiku already gathered tools. Rewrite the spoken
+                # answer with Sonnet so diagnoses name devices, metrics, and
+                # evidence. Skip HTML turns (already on Sonnet), truncated
+                # tool loops, and when the answer model is the same as the
+                # tool model.
+                if (
+                    not truncated
+                    and active_model_id == CLAUDE_MODEL_ID
+                    and CLAUDE_MODEL_ID_ANSWER != CLAUDE_MODEL_ID
+                    and time.monotonic() - chat_loop_started_at
+                        < CHAT_WALL_CLOCK_BUDGET_SECONDS - 25
+                ):
+                    yield "STATUS:Writing a detailed answer…\n"
+                    haiku_content = content
+                    try:
+                        messages = _cap_messages_for_bedrock(messages)
+                        answer_body = {
+                            "anthropic_version": "bedrock-2023-05-31",
+                            "max_tokens": MAX_TOKENS_DEFAULT,
+                            "system": (
+                                system_prompt
+                                + "\n\nWrite the student's answer from the tool results already "
+                                "in this conversation. Do not call tools. Be specific: name "
+                                "devices, tests, metrics, times, and what the evidence shows. "
+                                "If two domains disagree, say so."
+                            ),
+                            "messages": messages,
+                        }
+                        _disable_thinking_if_needed(answer_body, CLAUDE_MODEL_ID_ANSWER)
+                        answer_response = bedrock_client.invoke_model(
+                            modelId=CLAUDE_MODEL_ID_ANSWER,
+                            body=json.dumps(answer_body),
+                        )
+                        answer_result = json.loads(answer_response['body'].read())
+                        answer_content = answer_result.get('content') or []
+                        if any(c.get('type') == 'text' and (c.get('text') or '').strip() for c in answer_content):
+                            content = answer_content
+                            result = answer_result
+                            active_model_id = CLAUDE_MODEL_ID_ANSWER
+                            _usage = answer_result.get('usage', {}) or {}
+                            turn_input_tokens += int(_usage.get('input_tokens') or 0)
+                            turn_output_tokens += int(_usage.get('output_tokens') or 0)
+                            ao_last_span_id = _run_with_timeout(
+                                splunk_ao_telemetry.add_llm_span, TELEMETRY_CALL_TIMEOUT_SECONDS, None,
+                                ao_logger, answer_body, answer_result, model_id=CLAUDE_MODEL_ID_ANSWER,
+                                executor=ao_pool
+                            ) or ao_last_span_id
+                            if answer_result.get('stop_reason') == 'max_tokens':
+                                content = content + [{
+                                    "type": "text",
+                                    "text": (
+                                        "\n\n⚠️ **This response was cut off because it hit the AI's "
+                                        "output length limit.** Ask me to continue from where I left off."
+                                    ),
+                                }]
+                        else:
+                            content = haiku_content
+                    except Exception as e:
+                        logger.warning("Answer-model pass failed; using tool-model text: %s", e)
+                        content = haiku_content
+
+                assistant_message = next(
+                    (c.get('text', '') for c in content if c.get('type') == 'text'),
+                    'The assistant used tools but did not return a final text response. Please try rephrasing your question.'
+                )
 
                 # Best-effort progress recording for the proctor dashboard - must
                 # never break the chat response if it fails.
