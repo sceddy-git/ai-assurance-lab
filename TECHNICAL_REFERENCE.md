@@ -27,6 +27,7 @@ Student browser
       │
       ├── AWS Cognito ──────── login / user management (Hosted UI, OAuth2 code flow)
       ├── AWS DynamoDB ─────── encrypted per-user MCP credentials
+      ├── AWS Secrets Manager ── app passwords / API keys (`ai-assurance-lab/app-secrets`)
       ├── AWS Bedrock ──────── Claude Haiku 4.5 (model calls + tool-use loop)
       ├── ThousandEyes MCP ─── https://api.thousandeyes.com/mcp   (hosted by Cisco)
       ├── Meraki MCP ───────── https://mcp.meraki.com/mcp         (hosted by Cisco)
@@ -58,7 +59,8 @@ architecture and should not be referenced for any operational task.**
 | Auto Scaling Group | `ai-assurance-lab-asg` (min 1 / max 3 / desired 1, launch template `ai-assurance-lab-lt`, instance type `m6i.large`, spans `us-east-1a/b/c`, scales on `ASGAverageCPUUtilization` target-tracking @ 55%) |
 | EC2 instance(s) | Discovered fresh per-deploy from the ASG — **do not hardcode an instance ID**; run `aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names ai-assurance-lab-asg` (or just run `deploy.sh`, which does this automatically) to find the current one(s) |
 | Security group | `sg-07f716a418f2fb83d` (`ai-assurance-lab-sg`) — inbound 80, 443 only. No port 22. |
-| IAM instance profile | `EC2-SSM-Profile` (SSM Core + app permissions — Bedrock invoke, DynamoDB CRUD, Cognito admin) |
+| IAM instance profile | `EC2-SSM-Profile` → role `EC2-SSM-Role` (SSM Core + Bedrock invoke, DynamoDB CRUD, Cognito admin, Secrets Manager Get/Put on `ai-assurance-lab/app-secrets`) |
+| Secrets Manager | `ai-assurance-lab/app-secrets` (`us-east-1`) — Flask `SECRET_KEY`, `ENCRYPTION_KEY`, `COGNITO_CLIENT_SECRET`, Splunk/Meraki/ServiceNow API credentials. Loaded at process start by `app_secrets.load_app_secrets()` when `APP_SECRETS_NAME` is set. Non-secret config stays in the instance `.env`. |
 | Cognito User Pool | `us-east-1_wUyz157rN` |
 | Cognito App Client | `24ou7s3h56i851ofdjmadbkklm` (`ai-assurance-lab-app`), Hosted UI enabled, callback `https://ai.thousandeyeschannel.com/auth/callback` |
 | Cognito email sending | **SES** (`EmailSendingAccount=DEVELOPER`), source `thousandeyeschannel.com` (verified domain, DKIM/SPF green, production access, 50,000/day quota). Sender: `no-reply@thousandeyeschannel.com`, reply-to `sceddy@cisco.com`. Switched from the old `COGNITO_DEFAULT` mailer (50/day cap, unreliable — see "Email delivery" below) on 2026-09-01. |

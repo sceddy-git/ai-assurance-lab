@@ -11,11 +11,14 @@ import secrets
 import time
 
 from dotenv import load_dotenv
+from app_secrets import SECRET_KEYS, load_app_secrets, upsert_app_secrets
 
 # START_DEV.sh does not export .env into the process. Production sets these
 # via systemd EnvironmentFile, so load_dotenv() is a no-op there (it will
-# not override variables already in the environment).
+# not override variables already in the environment). Secrets Manager then
+# overlays password/API-key keys when APP_SECRETS_NAME is set.
 load_dotenv()
+load_app_secrets()
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -2218,6 +2221,30 @@ def _is_proctor(user_email: str) -> bool:
     return (user_email or '').strip().lower() in _get_proctor_emails()
 
 
+def _read_dotenv(path: str = '.env') -> dict:
+    env_content = {}
+    if not os.path.exists(path):
+        return env_content
+    with open(path, 'r') as f:
+        for line in f:
+            if '=' in line and not line.startswith('#'):
+                key, val = line.strip().split('=', 1)
+                env_content[key] = val
+    return env_content
+
+
+def _write_dotenv(env_content: dict, path: str = '.env') -> None:
+    """Write non-secret config to `.env`. Password/API-key keys stay in
+    Secrets Manager when APP_SECRETS_NAME is set, so they are omitted here
+    and cannot be written back to disk by settings or proctor-list edits."""
+    skip = SECRET_KEYS if os.getenv('APP_SECRETS_NAME') else frozenset()
+    with open(path, 'w') as f:
+        for key, val in env_content.items():
+            if key in skip:
+                continue
+            f.write(f"{key}={val}\n")
+
+
 def _persist_proctor_emails(emails: list) -> None:
     """Write PROCTOR_EMAILS back to .env and update the current process's
     environment so this worker sees the change immediately. Other Gunicorn
@@ -2228,20 +2255,9 @@ def _persist_proctor_emails(emails: list) -> None:
     emails = [e for e in emails if e.lower() != SUPER_ADMIN_EMAIL.lower()]
     value = ','.join(emails)
 
-    env_file = '.env'
-    env_content = {}
-    if os.path.exists(env_file):
-        with open(env_file, 'r') as f:
-            for line in f:
-                if '=' in line and not line.startswith('#'):
-                    key, val = line.strip().split('=', 1)
-                    env_content[key] = val
-
+    env_content = _read_dotenv()
     env_content['PROCTOR_EMAILS'] = value
-    with open(env_file, 'w') as f:
-        for key, val in env_content.items():
-            f.write(f"{key}={val}\n")
-
+    _write_dotenv(env_content)
     os.environ['PROCTOR_EMAILS'] = value
 
 
@@ -3384,35 +3400,29 @@ def update_settings():
     data = request.json
     
     try:
-        # Update .env file
-        env_file = '.env'
-        env_content = {}
-        
-        # Read existing
-        if os.path.exists(env_file):
-            with open(env_file, 'r') as f:
-                for line in f:
-                    if '=' in line and not line.startswith('#'):
-                        key, value = line.strip().split('=', 1)
-                        env_content[key] = value
-        
-        # Update with new values
+        env_content = _read_dotenv()
+
         if 'cognito_domain' in data:
             env_content['COGNITO_DOMAIN'] = data['cognito_domain']
         if 'cognito_client_id' in data:
             env_content['COGNITO_CLIENT_ID'] = data['cognito_client_id']
-        if 'cognito_client_secret' in data:
-            env_content['COGNITO_CLIENT_SECRET'] = data['cognito_client_secret']
         if 'proctor_emails' in data:
             env_content['PROCTOR_EMAILS'] = data['proctor_emails']
-        if 'encryption_key' in data:
-            env_content['ENCRYPTION_KEY'] = data['encryption_key']
-        
-        # Write back
-        with open(env_file, 'w') as f:
-            for key, value in env_content.items():
-                f.write(f"{key}={value}\n")
-        
+
+        secret_updates = {}
+        if data.get('cognito_client_secret'):
+            secret_updates['COGNITO_CLIENT_SECRET'] = data['cognito_client_secret']
+        if data.get('encryption_key'):
+            secret_updates['ENCRYPTION_KEY'] = data['encryption_key']
+        if secret_updates:
+            if os.getenv('APP_SECRETS_NAME'):
+                upsert_app_secrets(secret_updates)
+            else:
+                env_content.update(secret_updates)
+                os.environ.update(secret_updates)
+
+        _write_dotenv(env_content)
+
         logger.info(f"Settings updated by {user_email}")
         
         return jsonify({
