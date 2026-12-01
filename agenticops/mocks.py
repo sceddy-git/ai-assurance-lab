@@ -82,12 +82,12 @@ def get_detailed_test_results(aid: str, test_name: str, agent_name: str) -> dict
     return {"testName": test_name, "agentName": agent_name, "result": result}
 
 
-@thousandeyes.tool()
 def _slo_window(rows: list) -> dict:
     failed = sum(1 for row in rows if not row.get("passed", False))
     return {"rounds": len(rows), "ok": len(rows) - failed, "failed_or_slow": failed}
 
 
+@thousandeyes.tool()
 def get_test_history(aid: str, test_name: str, agent_name: str, rounds: int = 24) -> dict:
     """Recent rounds, for comparing the last hour with the hour before."""
     pod = _pod_from_scope(aid)
@@ -97,23 +97,23 @@ def get_test_history(aid: str, test_name: str, agent_name: str, rounds: int = 24
     except (TypeError, ValueError):
         n = 24
     n = max(1, min(n, 48))
-    rows = pod.history(source, n)
+    window = max(n, 24)
+    rows = pod.history(source, window)
     slo = {
         "under_ms": 3000,
         "all": _slo_window(rows),
+        "hour_before": _slo_window(rows[:12]),
+        "last_hour": _slo_window(rows[-12:]),
         "note": (
-            "5-minute rounds. With 24 rounds, last_hour is the newest 12 and "
-            "hour_before is the 12 before that. failed_or_slow is budget used "
-            "in that window."
+            "slo.last_hour vs slo.hour_before is the two-hour comparison. "
+            "rounds[] is only the latest samples so the payload stays small."
         ),
     }
-    if len(rows) >= 24:
-        slo["hour_before"] = _slo_window(rows[:12])
-        slo["last_hour"] = _slo_window(rows[-12:])
+    sample = min(n, 4)
     return {
         "testName": test_name,
         "agentName": agent_name,
-        "rounds": rows,
+        "rounds": rows[-sample:],
         "slo": slo,
     }
 

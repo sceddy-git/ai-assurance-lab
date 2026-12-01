@@ -66,7 +66,7 @@ architecture and should not be referenced for any operational task.**
 | Cognito email sending | **SES** (`EmailSendingAccount=DEVELOPER`), source `thousandeyeschannel.com` (verified domain, DKIM/SPF green, production access, 50,000/day quota). Sender: `no-reply@thousandeyeschannel.com`, reply-to `sceddy@cisco.com`. Switched from the old `COGNITO_DEFAULT` mailer (50/day cap, unreliable — see "Email delivery" below) on 2026-09-01. |
 | DynamoDB table | `AIAssuranceLab-UserMCPCredentials` (partition key `email`, `PAY_PER_REQUEST`) |
 | DynamoDB table | `AIAssuranceLab-Classes` (partition key `class_id`, `PAY_PER_REQUEST`) — scheduled classes + QR join tokens, added 2026-09-22 for the class-scheduling feature |
-| Bedrock model | Tool loop `us.anthropic.claude-haiku-5-5`; final answer + HTML `us.anthropic.claude-sonnet-5-5` (`CLAUDE_MODEL_ID` / `CLAUDE_MODEL_ID_ANSWER` / `CLAUDE_MODEL_ID_HTML`). Hybrid since 2026-12-01 so diagnoses stay detailed without putting Sonnet on every tool turn. |
+| Bedrock model | Chat `us.anthropic.claude-haiku-5-5`; HTML artifacts `us.anthropic.claude-sonnet-5-5`. Hybrid Sonnet rewrite is off (too slow); set `CLAUDE_MODEL_ID_ANSWER` to re-enable. |
 | App path on instance | `/home/ubuntu/ai-assurance-lab` |
 | systemd service | `flask-app` (Gunicorn, `--workers 2 --threads 6 --worker-class gthread --timeout 180` — threads added 2026-09-27 so the ~40-student join burst and concurrent chat traffic aren't serialized behind only 2 request slots; see "Registration capacity" below) |
 | Git remote | `https://github.com/sceddy-git/ai-assurance-lab` (branch `main`) |

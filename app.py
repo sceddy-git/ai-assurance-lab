@@ -871,12 +871,12 @@ bedrock_client = boto3.client(
 # turns). Faster and cheaper than 4.5; override via CLAUDE_MODEL_ID.
 CLAUDE_MODEL_ID = os.getenv('CLAUDE_MODEL_ID', 'us.anthropic.claude-haiku-5-5')
 
-# Sonnet 5.5 writes the student's final answer after tools return, and is
-# also used for HTML artifacts (report/dashboard/deck). Haiku stays on the
-# tool loop so 40 concurrent students do not serialize on Sonnet. Set
-# CLAUDE_MODEL_ID_ANSWER equal to CLAUDE_MODEL_ID to disable the hybrid pass.
+# Sonnet 5.5 is used only for HTML artifacts. Chat stays on Haiku 5.5 for
+# the whole turn (tools + answer). A second Sonnet rewrite after tools was
+# too slow in the room. Set CLAUDE_MODEL_ID_ANSWER to a different model to
+# re-enable that hybrid pass.
 CLAUDE_MODEL_ID_HTML = os.getenv('CLAUDE_MODEL_ID_HTML', 'us.anthropic.claude-sonnet-5-5')
-CLAUDE_MODEL_ID_ANSWER = os.getenv('CLAUDE_MODEL_ID_ANSWER', 'us.anthropic.claude-sonnet-5-5')
+CLAUDE_MODEL_ID_ANSWER = os.getenv('CLAUDE_MODEL_ID_ANSWER', CLAUDE_MODEL_ID)
 
 # max_tokens for the tool-calling loop's ordinary turns (parameter selection,
 # summarizing tool results, etc.) - 4096 is plenty for that and keeps
