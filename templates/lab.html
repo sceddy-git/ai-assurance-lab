@@ -1170,6 +1170,10 @@
                             <span class="status-dot connected"></span>
                             <span>Application</span>
                         </div>
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>ServiceNow</span>
+                        </div>
                         {% else %}
                         <div class="service-item">
                             <span class="status-dot loading" id="te-status-dot"></span>
@@ -1285,7 +1289,7 @@
 
                     <div class="info-section">
                         <div class="info-title">Status</div>
-                        <div class="info-value" id="availability-status">{% if is_workshop %}ThousandEyes · Meraki · SD-WAN · Application{% else %}Loading...{% endif %}</div>
+                        <div class="info-value" id="availability-status">{% if is_workshop %}ThousandEyes · Meraki · SD-WAN · Application · ServiceNow{% else %}Loading...{% endif %}</div>
                     </div>
 
                     <div class="info-section" id="token-usage-section" style="display:none;">

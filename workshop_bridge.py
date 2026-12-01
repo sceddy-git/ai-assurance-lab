@@ -24,7 +24,7 @@ TRACK_TITLES = {
 }
 
 AGENTS = {
-    "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read-only"},
+        "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read + incident create"},
     "netops": {"tier": 2, "label": "NetOps", "subtitle": "Tier 2 · writes in this pod"},
 }
 
@@ -69,6 +69,7 @@ WS1_LAB_CHECKPOINTS = {
         "tier": "core",
         "phrases": [
             "do not create it yet",
+            "create the servicenow incident from that draft",
         ],
     },
     "ws1_lab5": {
@@ -236,6 +237,64 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
         "description": "Span breakdown for the checkout transaction, including feature flags.",
         "input_schema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "snow_create_incident",
+        "description": "Create a ServiceNow incident for this pod. Observer may use this. Assignment group and correlation_id are stamped server-side.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "short_description": {"type": "string"},
+                "description": {"type": "string"},
+                "urgency": {"type": "string", "enum": ["1", "2", "3"]},
+                "impact": {"type": "string", "enum": ["1", "2", "3"]},
+            },
+            "required": ["short_description", "description"],
+        },
+    },
+    {
+        "name": "snow_get_incident",
+        "description": "Get ServiceNow incidents for this pod, or one incident by number.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "number": {"type": "string", "description": "INC number, optional"},
+            },
+        },
+    },
+    {
+        "name": "snow_create_change",
+        "description": "WRITE, Tier 2. Create a ServiceNow change request for this pod.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "short_description": {"type": "string"},
+                "description": {"type": "string"},
+            },
+            "required": ["short_description", "description"],
+        },
+    },
+    {
+        "name": "snow_get_change",
+        "description": "Get ServiceNow change requests for this pod, or one change by number.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "number": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "snow_set_change_approval",
+        "description": "WRITE, Tier 2. Set a change request's approval to requested, approved, or rejected.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "number": {"type": "string"},
+                "approval": {"type": "string", "enum": ["requested", "approved", "rejected"]},
+            },
+            "required": ["number", "approval"],
+        },
+    },
 ]
 
 
@@ -248,16 +307,18 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             f"You are the NetOps agent for this student's branch (pod {pod}) in {label}. "
             f"You are at autonomy Tier {meta['tier']}. You may call write tools that change "
             "this pod only: meraki_set_uplink_preference, meraki_set_dhcp_dns, "
-            "sdwan_set_path_preference. Before a write, state the old value, new value, "
-            "blast radius (this branch), and rollback. After a write, re-check checkout "
-            "from the pod agent. Do not change another pod."
+            "sdwan_set_path_preference, snow_create_change, snow_set_change_approval. "
+            "Before a network write, state the old value, new value, blast radius "
+            "(this branch), and rollback. After a write, re-check checkout from the "
+            "pod agent. Do not change another pod."
         )
     else:
         role_block = (
             f"You are the Observer agent for this student's simulated branch "
-            f"(pod {pod}) in {label}. You are at autonomy Tier 0: read tools only. "
-            "Write tools exist but the gateway will refuse them until the student "
-            "switches to NetOps; that refusal is expected and should be shown."
+            f"(pod {pod}) in {label}. You are at autonomy Tier 0: read tools, plus "
+            "one write — snow_create_incident for this pod. Network and change "
+            "writes are refused until the student switches to NetOps; that refusal "
+            "is expected and should be shown."
         )
     return (
         f"\n\n{role_block}\n"

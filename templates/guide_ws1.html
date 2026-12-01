@@ -115,7 +115,7 @@
     <div class="tip"><span class="i">🏷️</span><div>
       <b>This is your pod.</b>
       {% if pod %}You are <b>pod {{ n }}</b>. Prompts below are already filled in with your pod number — copy and paste, do not rewrite them.{% else %}Your pod number is assigned when you join the class. If these prompts still say <code>podN</code>, tell your proctor.{% endif %}
-      Start as <b>Observer, Tier 0</b> (read-only). After Lab 1.4, use the <b>Agent</b> switch at the top of the lab to become <b>NetOps, Tier 2</b>. Writes stay inside your pod.
+      Start as <b>Observer, Tier 0</b> (read tools, plus creating a ServiceNow incident in Lab 1.4). After Lab 1.4, use the <b>Agent</b> switch at the top of the lab to become <b>NetOps, Tier 2</b>. Network writes stay inside your pod.
     </div></div>
 
     <h3>What is in your pod</h3>
@@ -268,11 +268,11 @@
   <section id="lab14">
     <div class="sec-head"><div class="sec-tag">Lab 1.4 · 30 minutes<a href="#">↑ top</a></div>
       <h2>Ticket from the agent</h2>
-      <div class="sec-desc">Draft an incident an engineer could act on without asking a follow-up. Creating the ticket in ServiceNow is a later workshop — today you get the draft right.</div></div>
+      <div class="sec-desc">Draft an incident an engineer could act on without asking a follow-up, then create it in the shared ServiceNow. Tickets are scoped to your pod.</div></div>
 
     <ol class="steps">
       <li><div><div class="st-t">Draft the incident, do not create it</div>
-        <div class="prompt">Draft a ServiceNow incident for the slow checkout at Pod {{ n }}. Include: a one-line summary, the affected user journey and SLO, impact (who and how many), start time, root cause hypothesis with evidence and the tools it came from, what has been ruled out, and a recommended next action. Set the assignment group to AgenticOps Pod {{ n }}. Do not create it yet.</div>
+        <div class="prompt">Draft a ServiceNow incident for the slow checkout at Pod {{ n }}. Include: a one-line summary, the affected user journey and SLO, impact (who and how many), start time, root cause hypothesis with evidence and the tools it came from, what has been ruled out, and a recommended next action. Assignment group is AgenticOps Lab. Do not create it yet.</div>
       </div></li>
       <li><div><div class="st-t">Review against this checklist</div>
         <table>
@@ -285,11 +285,15 @@
           <tr><td>One clear recommended action, marked as not yet taken</td><td class="blank"></td></tr>
         </table>
       </div></li>
+      <li><div><div class="st-t">Create it</div>
+        <div class="prompt">Create the ServiceNow incident from that draft for Pod {{ n }}. Then read it back and confirm the incident number.</div>
+      </div></li>
     </ol>
 
     <h4>Checkpoint</h4>
     <ul class="tick">
       <li>The draft states impact, SLO, evidence with sources, and a recommended action</li>
+      <li>ServiceNow returned an INC number for this pod</li>
       <li>Another person could start acting on it without questions</li>
     </ul>
     <p><b>Discussion:</b> Would you let an agent apply that recommended action, or only draft it? Next you become NetOps and find out.</p>

@@ -97,7 +97,7 @@ except Exception:
         "ws2": "Foundations + Assisted Operations",
     }
     AGENTS = {
-        "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read-only"},
+        "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read + incident create"},
         "netops": {"tier": 2, "label": "NetOps", "subtitle": "Tier 2 · writes in this pod"},
     }
     WS1_LAB_CHECKPOINTS = {}
@@ -1437,6 +1437,7 @@ def chat_feedback():
 # "silent multi-second pause" into "visible progress" for the common cases,
 # with a readable fallback for anything unmatched.
 TOOL_PROGRESS_LABELS = [
+    ("snow_", "Calling ServiceNow..."),
     ("alert", "Correlating alerts..."),
     ("outage", "Checking for outages..."),
     ("anomal", "Detecting anomalies..."),
@@ -1828,6 +1829,9 @@ def chat():
                                     "sdwan_list_devices": "sdwan", "sdwan_tunnel_health": "sdwan",
                                     "sdwan_control_connections": "sdwan", "sdwan_set_path_preference": "sdwan",
                                     "apm_service_latency": "apm", "apm_spans": "apm",
+                                    "snow_create_incident": "servicenow", "snow_get_incident": "servicenow",
+                                    "snow_create_change": "servicenow", "snow_get_change": "servicenow",
+                                    "snow_set_change_approval": "servicenow",
                                 }.get(tool_name)
                                 if tool_module:
                                     modules_used.add(tool_module)

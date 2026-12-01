@@ -27,7 +27,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from . import mocks
+from . import mocks, servicenow
 from .world import STATE_DIR
 
 AUDIT_LOG = STATE_DIR / "audit.jsonl"
@@ -46,6 +46,7 @@ DOMAINS: dict[str, Domain] = {
     "meraki": Domain("meraki", "network_id", "Pod-{n}-Branch"),
     "sdwan": Domain("sdwan", "site_id", "site-pod{n}"),
     "apm": Domain("apm", "namespace", "pod{n}"),
+    "servicenow": Domain("servicenow", "pod", "pod{n}"),
 }
 
 TOOL_ROUTES: dict[str, str] = {
@@ -66,13 +67,20 @@ TOOL_ROUTES: dict[str, str] = {
     "sdwan_set_path_preference": "sdwan",
     "apm_service_latency": "apm",
     "apm_spans": "apm",
+    "snow_create_incident": "servicenow",
+    "snow_get_incident": "servicenow",
+    "snow_create_change": "servicenow",
+    "snow_get_change": "servicenow",
+    "snow_set_change_approval": "servicenow",
 }
 
-# Tier 0 is read-only. These are the only tools above it in the MVP.
+# Tier 0 is read-only except snow_create_incident (Lab 1.4).
 TOOL_MIN_TIER: dict[str, int] = {
     "meraki_set_uplink_preference": 2,
     "meraki_set_dhcp_dns": 2,
     "sdwan_set_path_preference": 2,
+    "snow_create_change": 2,
+    "snow_set_change_approval": 2,
 }
 
 
@@ -98,6 +106,11 @@ TOOL_IMPL: dict[str, Any] = {
     "sdwan_set_path_preference": mocks.sdwan_set_path_preference,
     "apm_service_latency": mocks.apm_service_latency,
     "apm_spans": mocks.apm_spans,
+    "snow_create_incident": servicenow.snow_create_incident,
+    "snow_get_incident": servicenow.snow_get_incident,
+    "snow_create_change": servicenow.snow_create_change,
+    "snow_get_change": servicenow.snow_get_change,
+    "snow_set_change_approval": servicenow.snow_set_change_approval,
 }
 
 
