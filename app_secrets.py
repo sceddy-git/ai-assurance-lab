@@ -27,6 +27,8 @@ SECRET_KEYS = frozenset({
     "SERVICENOW_USER",
     "SERVICENOW_PASSWORD",
     "SERVICENOW_INSTANCE",
+    "SERVICENOW_CLIENT_ID",
+    "SERVICENOW_CLIENT_SECRET",
 })
 
 _PLACEHOLDER_VALUES = frozenset({"", "placeholder", "changeme", "your-client-secret"})

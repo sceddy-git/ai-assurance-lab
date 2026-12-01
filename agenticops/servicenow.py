@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any, Optional
 from urllib.parse import quote
 
@@ -17,6 +18,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 _TIMEOUT = 20
+_token_cache: dict[str, Any] = {"access_token": "", "expires_at": 0.0}
 
 
 def configured() -> bool:
@@ -46,11 +48,65 @@ def _assignment_group() -> str:
     return (os.getenv("SERVICENOW_ASSIGNMENT_GROUP") or "AgenticOps Lab").strip()
 
 
+def _client_id() -> str:
+    return (os.getenv("SERVICENOW_CLIENT_ID") or "").strip()
+
+
+def _client_secret() -> str:
+    return os.getenv("SERVICENOW_CLIENT_SECRET") or ""
+
+
+def _oauth_configured() -> bool:
+    return bool(_client_id() and _client_secret())
+
+
 def _not_configured() -> dict[str, Any]:
     return {
         "error": "ServiceNow is not configured on this lab.",
         "configured": False,
     }
+
+
+def _fetch_access_token(force: bool = False) -> dict[str, Any]:
+    """Password grant. Never logs the token or client secret."""
+    now = time.time()
+    cached = _token_cache.get("access_token") or ""
+    if not force and cached and now < float(_token_cache.get("expires_at") or 0):
+        return {"ok": True, "access_token": cached}
+    try:
+        response = requests.post(
+            _base_url() + "/oauth_token.do",
+            data={
+                "grant_type": "password",
+                "client_id": _client_id(),
+                "client_secret": _client_secret(),
+                "username": _user(),
+                "password": _password(),
+            },
+            headers={"Accept": "application/json"},
+            timeout=_TIMEOUT,
+        )
+    except requests.RequestException:
+        logger.exception("ServiceNow OAuth token request failed")
+        return {"error": "ServiceNow OAuth token request failed", "configured": True}
+
+    logger.info("ServiceNow OAuth token status=%s", response.status_code)
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    if response.status_code >= 400 or not payload.get("access_token"):
+        detail = str(payload.get("error_description") or payload.get("error") or "")[:200]
+        return {
+            "error": "ServiceNow OAuth token request failed. Check CLIENT_ID/CLIENT_SECRET in Secrets Manager and that the Application Registry record is Active.",
+            "detail": detail,
+            "configured": True,
+            "status": response.status_code,
+        }
+    expires_in = int(payload.get("expires_in") or 1800)
+    _token_cache["access_token"] = payload["access_token"]
+    _token_cache["expires_at"] = now + max(expires_in - 60, 30)
+    return {"ok": True, "access_token": payload["access_token"]}
 
 
 def _request(
@@ -60,6 +116,7 @@ def _request(
     sys_id: str = "",
     params: Optional[dict[str, str]] = None,
     body: Optional[dict[str, str]] = None,
+    _retried: bool = False,
 ) -> dict[str, Any]:
     if not configured():
         return _not_configured()
@@ -68,27 +125,43 @@ def _request(
         path += "/" + quote(sys_id, safe="")
     url = _base_url() + path
     query = {"sysparm_display_value": "true", **(params or {})}
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    auth = None
+    if _oauth_configured():
+        token = _fetch_access_token(force=_retried)
+        if token.get("error"):
+            return token
+        headers["Authorization"] = "Bearer " + token["access_token"]
+    else:
+        auth = (_user(), _password())
     try:
         response = requests.request(
             method,
             url,
             params=query,
             json=body,
-            auth=(_user(), _password()),
+            auth=auth,
             timeout=_TIMEOUT,
-            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            headers=headers,
         )
     except requests.RequestException:
         logger.exception("ServiceNow %s %s failed", method, table)
         return {"error": "ServiceNow request failed", "configured": True}
 
     logger.info("ServiceNow %s %s status=%s", method, table, response.status_code)
+    if response.status_code == 401 and _oauth_configured() and not _retried:
+        return _request(method, table, sys_id=sys_id, params=params, body=body, _retried=True)
     if response.status_code == 401:
-        return {
-            "error": "ServiceNow rejected the API login (HTTP 401). The API user needs itil, snc_platform_rest_api_access, and snc_basic_auth_api_access, with MFA off.",
-            "configured": True,
-            "status": 401,
-        }
+        if _oauth_configured():
+            msg = "ServiceNow rejected the OAuth bearer token (HTTP 401)."
+        else:
+            msg = (
+                "ServiceNow rejected Basic auth (HTTP 401). This PDI is blocking "
+                "Basic auth even with the API roles. Create an OAuth client "
+                "(System OAuth → Application Registry) and put CLIENT_ID and "
+                "CLIENT_SECRET in Secrets Manager."
+            )
+        return {"error": msg, "configured": True, "status": 401}
     if response.status_code >= 400:
         detail = ""
         try:
