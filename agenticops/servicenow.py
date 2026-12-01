@@ -67,46 +67,75 @@ def _not_configured() -> dict[str, Any]:
     }
 
 
-def _fetch_access_token(force: bool = False) -> dict[str, Any]:
-    """Password grant. Never logs the token or client secret."""
-    now = time.time()
-    cached = _token_cache.get("access_token") or ""
-    if not force and cached and now < float(_token_cache.get("expires_at") or 0):
-        return {"ok": True, "access_token": cached}
+def _token_post(data: dict[str, str]) -> tuple[int, dict[str, Any]]:
     try:
         response = requests.post(
             _base_url() + "/oauth_token.do",
-            data={
-                "grant_type": "password",
-                "client_id": _client_id(),
-                "client_secret": _client_secret(),
-                "username": _user(),
-                "password": _password(),
-            },
+            data=data,
             headers={"Accept": "application/json"},
             timeout=_TIMEOUT,
         )
     except requests.RequestException:
         logger.exception("ServiceNow OAuth token request failed")
-        return {"error": "ServiceNow OAuth token request failed", "configured": True}
-
-    logger.info("ServiceNow OAuth token status=%s", response.status_code)
+        return 0, {}
     try:
         payload = response.json()
     except ValueError:
         payload = {}
-    if response.status_code >= 400 or not payload.get("access_token"):
-        detail = str(payload.get("error_description") or payload.get("error") or "")[:200]
-        return {
-            "error": "ServiceNow OAuth token request failed. Check CLIENT_ID/CLIENT_SECRET in Secrets Manager and that the Application Registry record is Active.",
-            "detail": detail,
-            "configured": True,
-            "status": response.status_code,
-        }
-    expires_in = int(payload.get("expires_in") or 1800)
-    _token_cache["access_token"] = payload["access_token"]
-    _token_cache["expires_at"] = now + max(expires_in - 60, 30)
-    return {"ok": True, "access_token": payload["access_token"]}
+    logger.info(
+        "ServiceNow OAuth grant=%s status=%s has_token=%s",
+        data.get("grant_type"),
+        response.status_code,
+        bool(payload.get("access_token")),
+    )
+    return response.status_code, payload if isinstance(payload, dict) else {}
+
+
+def _fetch_access_token(force: bool = False) -> dict[str, Any]:
+    """Client-credentials first, then password grant. Never logs tokens or secrets."""
+    now = time.time()
+    cached = _token_cache.get("access_token") or ""
+    if not force and cached and now < float(_token_cache.get("expires_at") or 0):
+        return {"ok": True, "access_token": cached}
+
+    attempts = [
+        {
+            "grant_type": "client_credentials",
+            "client_id": _client_id(),
+            "client_secret": _client_secret(),
+        },
+        {
+            "grant_type": "password",
+            "client_id": _client_id(),
+            "client_secret": _client_secret(),
+            "username": _user(),
+            "password": _password(),
+            "scope": "useraccount",
+        },
+    ]
+    last_status = 0
+    last_detail = ""
+    for data in attempts:
+        status, payload = _token_post(data)
+        last_status = status
+        last_detail = str(payload.get("error_description") or payload.get("error") or "")[:200]
+        token = payload.get("access_token")
+        if token:
+            expires_in = int(payload.get("expires_in") or 1800)
+            _token_cache["access_token"] = token
+            _token_cache["expires_at"] = now + max(expires_in - 60, 30)
+            return {"ok": True, "access_token": token}
+
+    return {
+        "error": (
+            "ServiceNow OAuth token request failed. For this PDI use a "
+            "Client credentials inbound integration with OAuth Application User "
+            "set, and glide.oauth.inbound.client.credential.grant_type.enabled=true."
+        ),
+        "detail": last_detail,
+        "configured": True,
+        "status": last_status,
+    }
 
 
 def _request(
