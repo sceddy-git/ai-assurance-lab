@@ -1127,17 +1127,26 @@
                     {% if is_workshop %}
                     <span class="track-badge">{{ track_label }}</span>
                     <h1>{{ track_label }} · {{ track_title }}</h1>
-                    <div class="header-sub">{% if pod %}Pod {{ pod }} · {% endif %}Observer · Tier 0 (read-only)</div>
+                    <div class="header-sub">{% if pod %}Pod {{ pod }} · {% endif %}{{ agent_label }} · {{ agent_subtitle }}</div>
                     {% else %}
                     <h1>🤖 AI Assurance Lab Chat</h1>
+                    {% endif %}
+                    {% if is_workshop %}
+                    <label class="track-switcher-wrap">
+                        <span>Agent</span>
+                        <select id="agentSwitcher" class="track-switcher" aria-label="Workshop agent" onchange="switchWorkshopAgent(this.value)">
+                            <option value="observer" {% if agent == 'observer' %}selected{% endif %}>Observer · Tier 0</option>
+                            <option value="netops" {% if agent == 'netops' %}selected{% endif %}>NetOps · Tier 2</option>
+                        </select>
+                    </label>
                     {% endif %}
                     {% if is_proctor %}
                     <label class="track-switcher-wrap">
                         <span>View as</span>
                         <select id="trackSwitcher" class="track-switcher" aria-label="Preview track" onchange="switchProctorTrack(this.value)">
                             <option value="aiday" {% if track == 'aiday' %}selected{% endif %}>AI Day</option>
-                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · AgenticOps Foundations</option>
-                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2 · Assisted Operations</option>
+                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · Foundations + Assisted Operations</option>
+                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2 · same labs</option>
                         </select>
                     </label>
                     {% endif %}
@@ -1220,7 +1229,7 @@
                             <div class="empty-state-text">
                                 {% if is_workshop %}
                                 <p>Welcome to {{ track_label }} — {{ track_title }}.</p>
-                                <p style="font-size: 12px; margin-top: 5px;">{% if pod %}You are on pod {{ pod }}. {% endif %}Open the Lab Guide, copy a prompt, and paste it here. Your agent is Observer (Tier 0): it can read, not change, your pod.</p>
+                                <p style="font-size: 12px; margin-top: 5px;">{% if pod %}You are on pod {{ pod }}. {% endif %}Open the Lab Guide, copy a prompt, and paste it here. Start as Observer; switch to NetOps when the guide says so.</p>
                                 {% else %}
                                 <p>Welcome to the AI Assurance Lab!</p>
                                 <p style="font-size: 12px; margin-top: 5px;">Start by sending a message. The AI will help you troubleshoot your network with ThousandEyes and Meraki data.</p>
@@ -1270,7 +1279,7 @@
                     </div>
                     <div class="info-section">
                         <div class="info-title">Agent</div>
-                        <div class="info-value">Observer · Tier 0 (read-only)</div>
+                        <div class="info-value">{{ agent_label }} · {{ agent_subtitle }}</div>
                     </div>
                     {% endif %}
 
@@ -1440,7 +1449,7 @@
         function showEmptyState() {
             const welcome = SESSION_IS_WORKSHOP
                 ? `<p>Welcome to ${SESSION_TRACK_LABEL} — ${SESSION_TRACK_TITLE}.</p>
-                   <p style="font-size: 12px; margin-top: 5px;">${SESSION_POD ? `You are on pod ${SESSION_POD}. ` : ''}Open the Lab Guide, copy a prompt, and paste it here. Your agent is Observer (Tier 0): it can read, not change, your pod.</p>`
+                   <p style="font-size: 12px; margin-top: 5px;">${SESSION_POD ? `You are on pod ${SESSION_POD}. ` : ''}Open the Lab Guide, copy a prompt, and paste it here. Start as Observer; switch to NetOps when the guide says so.</p>`
                 : `<p>Welcome to the AI Assurance Lab!</p>
                    <p style="font-size: 12px; margin-top: 5px;">Start by sending a message. The AI will help you troubleshoot your network with ThousandEyes and Meraki data.</p>`;
             document.getElementById('messages-inner').innerHTML = `
@@ -1578,6 +1587,24 @@
         // addMessage/renderMarkdown are defined below, but function
         // declarations are hoisted, so this call site is safe.
         restoreChatHistory();
+
+        async function switchWorkshopAgent(agent) {
+            try {
+                const response = await fetch('/api/workshop/agent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agent }),
+                });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    alert(data.error || 'Could not switch agent');
+                    return;
+                }
+                window.location.reload();
+            } catch (error) {
+                alert('Could not switch agent');
+            }
+        }
 
         async function switchProctorTrack(track) {
             try {

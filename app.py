@@ -65,6 +65,7 @@ try:
         BEDROCK_TOOLS as WORKSHOP_BEDROCK_TOOLS,
         TRACK_LABELS,
         TRACK_TITLES,
+        AGENTS,
         WS1_LAB_CHECKPOINTS,
         WS2_LAB_CHECKPOINTS,
         class_track,
@@ -74,6 +75,7 @@ try:
         call_workshop_tool,
         fire_scenario,
         reset_pod,
+        normalize_agent,
     )
 except Exception:
     logging.getLogger(__name__).exception(
@@ -83,8 +85,12 @@ except Exception:
     TRACK_LABELS = {"aiday": "AI Day", "ws1": "Workshop 1", "ws2": "Workshop 2"}
     TRACK_TITLES = {
         "aiday": "AI Assurance Lab",
-        "ws1": "AgenticOps Foundations",
-        "ws2": "Assisted Operations",
+        "ws1": "Foundations + Assisted Operations",
+        "ws2": "Foundations + Assisted Operations",
+    }
+    AGENTS = {
+        "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read-only"},
+        "netops": {"tier": 2, "label": "NetOps", "subtitle": "Tier 2 · writes in this pod"},
     }
     WS1_LAB_CHECKPOINTS = {}
     WS2_LAB_CHECKPOINTS = {}
@@ -109,6 +115,9 @@ except Exception:
 
     def reset_pod(*a, **k):
         raise RuntimeError("workshops unavailable")
+
+    def normalize_agent(raw=None):
+        return "observer"
 
 from crypto import EncryptionError
 from mcp_client import (
@@ -599,6 +608,12 @@ def _workshops_enabled() -> bool:
 # reserved for that preview so Fire on a real class never touches it.
 PROCTOR_PREVIEW_POD = 99
 _PROCTOR_TRACK_SESSION_KEY = "proctor_track"
+_WORKSHOP_AGENT_SESSION_KEY = "workshop_agent"
+
+
+def _workshop_agent() -> str:
+    """Observer (tier 0) or NetOps (tier 2). Students switch this themselves."""
+    return normalize_agent(session.get(_WORKSHOP_AGENT_SESSION_KEY))
 
 
 def _proctor_track_override():
@@ -1264,6 +1279,9 @@ def lab():
         is_proctor=_is_proctor(email or ''),
         workshops_enabled=_workshops_enabled(),
         track_preview=_proctor_track_override() is not None,
+        agent=_workshop_agent(),
+        agent_label=AGENTS[_workshop_agent()]["label"],
+        agent_subtitle=AGENTS[_workshop_agent()]["subtitle"],
     )
 
 
@@ -1272,10 +1290,7 @@ def lab():
 def guide():
     """Lab guide for this student's class track. Missing track is AI Day."""
     track, pod = _student_track_and_pod()
-    template = {
-        "ws1": "guide_ws1.html",
-        "ws2": "guide_ws2.html",
-    }.get(track, "guide.html")
+    template = "guide_ws1.html" if is_workshop(track) else "guide.html"
     response = make_response(render_template(
         template,
         pod=pod,
@@ -1313,6 +1328,23 @@ def api_proctor_track():
         'track_label': TRACK_LABELS.get(track, track),
         'track_title': TRACK_TITLES.get(track, TRACK_LABELS.get(track, track)),
         'pod': pod,
+    })
+
+
+@app.route('/api/workshop/agent', methods=['POST'])
+@login_required
+def api_workshop_agent():
+    """Switch Observer (tier 0) vs NetOps (tier 2) for this browser session."""
+    track, _pod = _student_track_and_pod()
+    if not is_workshop(track) or not _workshops_enabled():
+        return jsonify({'error': 'Agent switch is only available in a workshop.'}), 403
+    agent = normalize_agent((request.get_json(silent=True) or {}).get('agent'))
+    session[_WORKSHOP_AGENT_SESSION_KEY] = agent
+    logger.info("User %s switched workshop agent to %s", session.get('user_email'), agent)
+    return jsonify({
+        'agent': agent,
+        'label': AGENTS[agent]['label'],
+        'tier': AGENTS[agent]['tier'],
     })
 
 
@@ -1643,7 +1675,7 @@ def chat():
                 f"The current date and time is {now_utc}. Use this as \"now\" whenever you "
                 "need to reason about or compute relative time windows.\n\n"
                 + HTML_OUTPUT_SYSTEM_PROMPT
-                + workshop_system_prompt(workshop_pod, workshop_track)
+                + workshop_system_prompt(workshop_pod, workshop_track, agent=_workshop_agent())
             )
         else:
             system_prompt = _build_system_prompt(meraki_org_id)
@@ -1791,7 +1823,10 @@ def chat():
                                 }.get(tool_name)
                                 if tool_module:
                                     modules_used.add(tool_module)
-                                tool_result = call_workshop_tool(workshop_pod, tool_name, tool_input or {})
+                                tool_result = call_workshop_tool(
+                                    workshop_pod, tool_name, tool_input or {},
+                                    agent=_workshop_agent(),
+                                )
                             else:
                                 routing = tool_routing.get(tool_name)
                                 if not routing:

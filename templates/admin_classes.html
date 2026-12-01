@@ -138,8 +138,8 @@
                     {% if workshops_enabled %}
                     <select id="classTrack" name="track" aria-label="Class track">
                         <option value="aiday" selected>AI Day</option>
-                        <option value="ws1">Workshop 1</option>
-                        <option value="ws2">Workshop 2</option>
+                        <option value="ws1">Workshop 1 · Observer + NetOps</option>
+                        <option value="ws2">Workshop 2 · same labs</option>
                     </select>
                     {% else %}
                     <input type="hidden" id="classTrack" name="track" value="aiday">
@@ -246,7 +246,7 @@
                         return;
                     }
                     empty.style.display = 'none';
-                    const TRACK = { aiday: 'AI Day', ws1: 'Workshop 1', ws2: 'Workshop 2' };
+                    const TRACK = { aiday: 'AI Day', ws1: 'Workshop 1 · Observer + NetOps', ws2: 'Workshop 2 · same labs' };
                     classes.forEach(cls => {
                         const track = cls.track || 'aiday';
                         const row = tbody.insertRow();
@@ -341,9 +341,11 @@
                                 <b>Workshop controller.</b> These fire the simulated scenario on every
                                 enrolled pod. Students keep the same login.
                             </div>
-                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-A')">Fire variant A</button>
-                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-B')">Fire variant B</button>
-                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-C')">Fire variant C</button>
+                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-A')">Fire A · WAN1</button>
+                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-B')">Fire B · app/DB</button>
+                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w1-lab3-C')">Fire C · SD-WAN</button>
+                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w2-lab3')">Fire DNS</button>
+                            <button class="button" onclick="workshopFire('${cls.class_id}', 'w2-lab4-stage2')">Fire checkout errors</button>
                             <button class="button secondary" onclick="workshopReset('${cls.class_id}')">Reset all pods</button>
                         `;
                     }

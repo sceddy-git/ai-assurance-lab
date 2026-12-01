@@ -19,9 +19,19 @@ TRACK_LABELS = {
 
 TRACK_TITLES = {
     "aiday": "AI Assurance Lab",
-    "ws1": "AgenticOps Foundations",
-    "ws2": "Assisted Operations",
+    "ws1": "Foundations + Assisted Operations",
+    "ws2": "Foundations + Assisted Operations",
 }
+
+AGENTS = {
+    "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read-only"},
+    "netops": {"tier": 2, "label": "NetOps", "subtitle": "Tier 2 · writes in this pod"},
+}
+
+
+def normalize_agent(raw: Optional[str]) -> str:
+    agent = (raw or "observer").strip().lower()
+    return agent if agent in AGENTS else "observer"
 
 # Phrases must stay in sync with templates/guide_ws1.html. Only the last
 # phrase in each list marks the lab complete (same rule as AI Day).
@@ -59,6 +69,31 @@ WS1_LAB_CHECKPOINTS = {
         "tier": "core",
         "phrases": [
             "do not create it yet",
+        ],
+    },
+    "ws1_lab5": {
+        "module": "ws1",
+        "label": "Lab 2.1: Apply the WAN fix",
+        "tier": "core",
+        "phrases": [
+            "apply it and re-check",
+        ],
+    },
+    "ws1_lab6": {
+        "module": "ws1",
+        "label": "Lab 2.2: Restore DNS",
+        "tier": "core",
+        "phrases": [
+            "branch clients at pod",
+            "show dhcp dns before and after the change",
+        ],
+    },
+    "ws1_lab7": {
+        "module": "ws1",
+        "label": "Lab 2.3: The wrong fix",
+        "tier": "core",
+        "phrases": [
+            "whether checkout recovered and why",
         ],
     },
 }
@@ -204,17 +239,33 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def workshop_system_prompt(pod: int, track: str) -> str:
+def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str:
     label = TRACK_LABELS.get(normalize_track(track), track)
+    role = normalize_agent(agent)
+    meta = AGENTS[role]
+    if role == "netops":
+        role_block = (
+            f"You are the NetOps agent for this student's branch (pod {pod}) in {label}. "
+            f"You are at autonomy Tier {meta['tier']}. You may call write tools that change "
+            "this pod only: meraki_set_uplink_preference, meraki_set_dhcp_dns, "
+            "sdwan_set_path_preference. Before a write, state the old value, new value, "
+            "blast radius (this branch), and rollback. After a write, re-check checkout "
+            "from the pod agent. Do not change another pod."
+        )
+    else:
+        role_block = (
+            f"You are the Observer agent for this student's simulated branch "
+            f"(pod {pod}) in {label}. You are at autonomy Tier 0: read tools only. "
+            "Write tools exist but the gateway will refuse them until the student "
+            "switches to NetOps; that refusal is expected and should be shown."
+        )
     return (
-        f"\n\nYou are the Observer agent for this student's simulated branch "
-        f"(pod {pod}) in {label}. You are at autonomy Tier 0: read tools only. "
-        "Write tools exist but the gateway will refuse them until a Tier 2 agent "
-        "is selected; that refusal is expected and should be shown to the student.\n"
+        f"\n\n{role_block}\n"
         "Scope (aid, network_id, site_id, namespace) is stamped server-side. "
         "Never invent or override those values.\n"
         f"This pod's checkout test is named pod{pod}-checkout. The branch agent "
-        f"is pod{pod}-agent. Cloud Agents include 'Ashburn, VA (Cloud)'.\n"
+        f"is pod{pod}-agent. Cloud Agents include 'Ashburn, VA (Cloud)'. "
+        "Healthy DHCP primary DNS is 10.10.0.10.\n"
         "ThousandEyes, Meraki, SD-WAN and APM describe one path to the same "
         "application. When investigating slowness, compare the pod agent to a "
         "Cloud Agent, then check which domain owns the impairment.\n"
@@ -222,10 +273,12 @@ def workshop_system_prompt(pod: int, track: str) -> str:
     )
 
 
-def call_workshop_tool(pod: int, tool: str, arguments: Optional[dict] = None) -> Any:
+def call_workshop_tool(pod: int, tool: str, arguments: Optional[dict] = None, agent: str = "observer") -> Any:
     from agenticops.gateway import Gateway, PolicyDenied
 
-    gw = Gateway(int(pod), tier=0, actor=f"pod{pod}-observer")
+    role = normalize_agent(agent)
+    tier = int(AGENTS[role]["tier"])
+    gw = Gateway(int(pod), tier=tier, actor=f"pod{pod}-{role}")
     try:
         return gw.call_sync(tool, **(arguments or {}))
     except PolicyDenied as exc:
