@@ -236,6 +236,7 @@ def _record(row: dict[str, Any]) -> dict[str, Any]:
         "short_description": _val("short_description"),
         "state": _val("state"),
         "approval": _val("approval"),
+        "type": _val("type"),
         "assignment_group": _val("assignment_group"),
         "correlation_id": _val("correlation_id"),
         "sys_created_on": _val("sys_created_on"),
@@ -244,6 +245,107 @@ def _record(row: dict[str, Any]) -> dict[str, Any]:
             _val("number"),
         ),
     }
+
+
+def _approval_kind(raw: str) -> str:
+    text = " ".join((raw or "").strip().lower().replace("_", " ").split())
+    if text in ("not requested", "not yet requested"):
+        return "not_requested"
+    if text in ("requested", "approved", "rejected"):
+        return text
+    return text
+
+
+_model_cache: dict[str, str] = {}
+
+
+def _chg_model_sys_id(name: str) -> str:
+    key = (name or "").strip().lower()
+    if not key:
+        return ""
+    cached = _model_cache.get(key)
+    if cached:
+        return cached
+    out = _request(
+        "GET",
+        "chg_model",
+        params={
+            "sysparm_query": f"name={name}^active=true",
+            "sysparm_limit": "1",
+            "sysparm_fields": "sys_id,name",
+        },
+    )
+    rows = out.get("result") or []
+    if not isinstance(rows, list):
+        rows = [rows]
+    if not rows:
+        return ""
+    sid = rows[0].get("sys_id")
+    if isinstance(sid, dict):
+        sid = sid.get("value") or sid.get("display_value")
+    sid = str(sid or "").strip()
+    if sid:
+        _model_cache[key] = sid
+    return sid
+
+
+def _approver_rows(change_sys_id: str) -> list[dict[str, str]]:
+    out = _request(
+        "GET",
+        "sysapproval_approver",
+        params={
+            "sysparm_query": f"document_id={change_sys_id}",
+            "sysparm_limit": "50",
+            "sysparm_display_value": "all",
+        },
+    )
+    rows = out.get("result") or []
+    if not isinstance(rows, list):
+        rows = [rows]
+    parsed: list[dict[str, str]] = []
+    for row in rows:
+        def _cell(key: str) -> str:
+            value = row.get(key)
+            if isinstance(value, dict):
+                return str(value.get("value") or value.get("display_value") or "")
+            return "" if value is None else str(value)
+
+        parsed.append({
+            "sys_id": _cell("sys_id"),
+            "state": _cell("state"),
+            "approver": (
+                str((row.get("approver") or {}).get("display_value") or "")
+                if isinstance(row.get("approver"), dict)
+                else _cell("approver")
+            ),
+        })
+    return [row for row in parsed if row.get("sys_id")]
+
+
+def _set_open_approvers(change_sys_id: str, state: str) -> int:
+    """Approve/reject records this integration user is allowed to write.
+
+    CAB-member rows return HTTP 200 and stay Requested — count only writes
+    that actually stick.
+    """
+    wanted = (state or "").strip().lower()
+    updated = 0
+    for row in _approver_rows(change_sys_id):
+        if _approval_kind(row.get("state") or "") == wanted:
+            continue
+        out = _request(
+            "PATCH",
+            "sysapproval_approver",
+            sys_id=row["sys_id"],
+            body={"state": wanted},
+        )
+        rec = out.get("result") or {}
+        new_state = rec.get("state")
+        if isinstance(new_state, dict):
+            new_state = new_state.get("display_value") or new_state.get("value")
+        if _approval_kind(str(new_state or "")) == wanted:
+            updated += 1
+    return updated
 
 
 def _first_record(found: dict[str, Any], key: str) -> Optional[dict[str, Any]]:
@@ -317,20 +419,25 @@ def snow_create_change(
     short_description: str,
     description: str,
 ) -> dict[str, Any]:
-    """NetOps (tier 2). Normal change, still scoped to this pod."""
+    """NetOps (tier 2). Standard change for this known branch remediation.
+
+    Normal/Emergency models on this PDI route through CAB groups the lab
+    OAuth user cannot approve. Standard comes back approved so Lab 2.1
+    can actually apply the network write after snow_set_change_approval.
+    """
     body = {
         "short_description": (short_description or "")[:160],
         "description": description or "",
         "assignment_group": _assignment_group(),
         "correlation_id": pod,
-        "type": "normal",
+        "type": "standard",
     }
-    out = _request(
-        "POST",
-        "change_request",
-        params={"sysparm_input_display_value": "true"},
-        body=body,
-    )
+    model_id = _chg_model_sys_id("Standard")
+    if model_id:
+        body["chg_model"] = model_id
+    # Do not send sysparm_input_display_value: "standard" is the backend
+    # value, and that flag forced every create onto the Normal model.
+    out = _request("POST", "change_request", body=body)
     if out.get("error"):
         return out
     record = _record(out.get("result") or {})
@@ -365,11 +472,7 @@ def snow_get_change(pod: str, number: str = "", sys_id: str = "") -> dict[str, A
     return {"ok": True, "changes": changes, "configured": True}
 
 
-def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, Any]:
-    """NetOps (tier 2). approval is requested, approved, or rejected."""
-    wanted = (approval or "").strip().lower()
-    if wanted not in ("requested", "approved", "rejected"):
-        return {"error": "approval must be requested, approved, or rejected"}
+def _load_change(pod: str, number: str) -> dict[str, Any]:
     found = snow_get_change(pod, number=number)
     if found.get("error"):
         return found
@@ -378,17 +481,73 @@ def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, 
         rows = [found["change"]]
     if not rows or not rows[0].get("sys_id"):
         return {"error": f"no change {number} in {pod}", "configured": True}
-    sys_id = rows[0]["sys_id"]
-    out = _request(
-        "PATCH",
-        "change_request",
-        sys_id=sys_id,
-        params={"sysparm_input_display_value": "true"},
-        body={"approval": wanted},
-    )
-    if out.get("error"):
-        return out
-    return {"ok": True, "change": _record(out.get("result") or {}), "configured": True}
+    return {"ok": True, "change": rows[0], "configured": True}
+
+
+def _advance_change_for_request(sys_id: str) -> None:
+    """Move New → Assess (Normal) or New → Authorize (Emergency)."""
+    for state in ("-4", "-3"):
+        out = _request("PATCH", "change_request", sys_id=sys_id, body={"state": state})
+        if not out.get("error"):
+            return
+
+
+def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, Any]:
+    """NetOps (tier 2). Drive request/approve via state + approver records.
+
+    PATCHing change_request.approval is ignored by the change model (HTTP 200,
+    field unchanged). Request = move to Assess/Authorize. Approve = write
+    sysapproval_approver rows this account is allowed to touch.
+    """
+    wanted = (approval or "").strip().lower()
+    if wanted not in ("requested", "approved", "rejected"):
+        return {"error": "approval must be requested, approved, or rejected"}
+    loaded = _load_change(pod, number)
+    if loaded.get("error"):
+        return loaded
+    record = loaded["change"]
+    sys_id = record["sys_id"]
+    current = _approval_kind(record.get("approval") or "")
+    if wanted == "requested" and current in ("requested", "approved"):
+        return {"ok": True, "change": record, "configured": True}
+    if wanted == "approved" and current == "approved":
+        return {"ok": True, "change": record, "configured": True}
+    if wanted == "rejected" and current == "rejected":
+        return {"ok": True, "change": record, "configured": True}
+
+    if wanted == "requested":
+        _advance_change_for_request(sys_id)
+    elif wanted == "approved":
+        if current == "not_requested":
+            _advance_change_for_request(sys_id)
+        _set_open_approvers(sys_id, "approved")
+    else:
+        _set_open_approvers(sys_id, "rejected")
+        _request("PATCH", "change_request", sys_id=sys_id, body={"state": "4"})
+
+    refreshed = _load_change(pod, number)
+    if refreshed.get("error"):
+        return refreshed
+    record = refreshed["change"]
+    got = _approval_kind(record.get("approval") or "")
+    if wanted == "requested" and got in ("requested", "approved"):
+        return {"ok": True, "change": record, "configured": True}
+    if wanted == "approved" and got == "approved":
+        return {"ok": True, "change": record, "configured": True}
+    if wanted == "rejected" and got == "rejected":
+        return {"ok": True, "change": record, "configured": True}
+    return {
+        "ok": False,
+        "error": (
+            f"{number} approval is still {record.get('approval') or 'unchanged'} "
+            f"(state {record.get('state') or 'unknown'}). This change is waiting "
+            "on CAB members this lab account cannot approve. Create a new "
+            "ServiceNow change for this pod and approve that one, then apply "
+            "the network write."
+        ),
+        "change": record,
+        "configured": True,
+    }
 
 
 def snow_add_incident_work_note(pod: str, work_note: str, number: str = "") -> dict[str, Any]:
