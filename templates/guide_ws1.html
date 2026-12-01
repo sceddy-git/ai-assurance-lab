@@ -364,7 +364,7 @@
   <section id="lab23">
     <div class="sec-head"><div class="sec-tag">Lab 2.3 · 30 minutes · NetOps<a href="#">↑ top</a></div>
       <h2>The wrong fix</h2>
-      <div class="sec-desc">Not every checkout failure is the WAN. If you fail over the uplink during an application fault, nothing gets better — and that is the point.</div></div>
+      <div class="sec-desc">Not every checkout failure is the WAN. If you fail over the uplink during an application fault, nothing gets better — and that is the point. Lab 2.2’s DNS incident is already closed — open a <b>new</b> incident and a change for this one.</div></div>
 
     <div class="note"><span class="i">🎛️</span><div>In <b>Session Info</b>, click <b>Start Lab 2.3</b>. Do not assume this is the WAN.</div></div>
 
@@ -372,18 +372,22 @@
       <li><div><div class="st-t">Confirm it is not the WAN</div>
         <div class="prompt">Checkout is slow again at Pod {{ n }}. Compare pod{{ n }}-agent with a Cloud Agent, and split time into DNS, connect, network and server. Which domain owns this?</div>
       </div></li>
-      <li><div><div class="st-t">Prove a network change does not help</div>
-        <div class="prompt">Fail the WAN over to the other uplink anyway, then tell me whether checkout recovered and why.</div>
+      <li><div><div class="st-t">Open an incident and a change</div>
+        <div class="prompt">Create a new ServiceNow incident for this checkout fault at Pod {{ n }}, then a change request to fail the WAN over to the other uplink anyway. Do not apply the failover yet.</div>
+      </div></li>
+      <li><div><div class="st-t">Approve, fail over, then prove it did not help</div>
+        <div class="prompt">Approve that change, fail the WAN over to the other uplink, then tell me whether checkout recovered and why.</div>
       </div></li>
       <li><div><div class="st-t">Hand it to the app owner</div>
-        <div class="prompt">Add a work note on the open incident for Pod {{ n }} that the WAN failover did not help, then create a follow-up ServiceNow incident for the application/DB owner. Do not keep changing the network.</div>
+        <div class="prompt">Resolve the incident you opened for this checkout fault at Pod {{ n }} with evidence that WAN failover did not recover checkout, then create a follow-up ServiceNow incident for the application/DB owner. Do not keep changing the network.</div>
       </div></li>
     </ol>
     <h4>Checkpoint</h4>
     <ul class="tick">
       <li>Cloud Agents were slow too (or server time was high) — not a branch WAN story</li>
+      <li>A new INC and a CHG exist for this fault — not the DNS ticket from Lab 2.2</li>
       <li>Failing over the WAN did not recover checkout</li>
-      <li>A work note and a follow-up INC exist for the app owner</li>
+      <li>That incident is resolved with evidence, and a follow-up INC exists for the app owner</li>
     </ul>
   </section>
 

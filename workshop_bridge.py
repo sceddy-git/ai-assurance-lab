@@ -101,7 +101,8 @@ WS1_LAB_CHECKPOINTS = {
         "label": "Lab 2.3: The wrong fix",
         "tier": "core",
         "phrases": [
-            "whether checkout recovered and why",
+            "which domain owns this",
+            "do not apply the failover yet",
             "create a follow-up servicenow incident for the application",
         ],
     },
@@ -404,7 +405,7 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             "Before a network write, state the old value, new value, blast radius "
             "(this branch), and rollback. After a successful fix, resolve the "
             "incident for this fault with before/after evidence. Do not reuse a "
-            "resolved WAN ticket for a later DNS fault. Do not change another pod."
+            "resolved ticket from an earlier lab for a new fault. Do not change another pod."
         )
     else:
         role_block = (
@@ -495,7 +496,7 @@ STUDENT_LABS = {
     "2.3": {
         "label": "Lab 2.3 · Wrong fix",
         "scenarios": ("w1-lab3-B",),
-        "status": "Checkout is slow again. Prove whether the WAN owns this.",
+        "status": "Checkout is slow again. Open a new incident and a change, prove the WAN is the wrong fix, then hand it to the app owner.",
     },
 }
 
