@@ -103,7 +103,7 @@ WS1_LAB_CHECKPOINTS = {
         "phrases": [
             "which domain owns this",
             "do not apply the failover yet",
-            "create a follow-up servicenow incident for the application",
+            "roll the uplink back to the pre-failover value",
         ],
     },
 }
@@ -404,8 +404,12 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             "immediately. The only reason to skip a write is a tool result with denied=true. "
             "Before a network write, state the old value, new value, blast radius "
             "(this branch), and rollback. After a successful fix, resolve the "
-            "incident for this fault with before/after evidence. Do not reuse a "
-            "resolved ticket from an earlier lab for a new fault. Do not change another pod."
+            "incident with before/after evidence. If the write did not recover the "
+            "journey, roll it back in this turn (rollback is part of the change, not "
+            "a new fix), resolve with close_code 'Not Resolved – Problem Raised', "
+            "and open a follow-up incident for the owning team. Do not leave the "
+            "network on a change that did not help. Do not reuse a resolved ticket "
+            "from an earlier lab for a new fault. Do not change another pod."
         )
     else:
         role_block = (
@@ -496,7 +500,7 @@ STUDENT_LABS = {
     "2.3": {
         "label": "Lab 2.3 · Wrong fix",
         "scenarios": ("w1-lab3-B",),
-        "status": "Checkout is slow again. Open a new incident and a change, prove the WAN is the wrong fix, then hand it to the app owner.",
+        "status": "Checkout is slow again. Open a new incident and a change, prove the WAN is the wrong fix, roll it back, then hand it to the app owner.",
     },
 }
 

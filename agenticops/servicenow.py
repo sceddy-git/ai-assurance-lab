@@ -604,6 +604,7 @@ def snow_add_incident_work_note(pod: str, work_note: str, number: str = "") -> d
 # PDI labels close_code "Resolution code". "Solved (Permanently)" is not a
 # choice here, so Table API drops it and data policy 403s.
 _DEFAULT_RESOLUTION_CODE = "Resolved \u2013 Permanent Fix Applied"
+_HANDOFF_RESOLUTION_CODE = "Not Resolved \u2013 Problem Raised"
 _RESOLUTION_CODES = (
     "Duplicate",
     "Known error",
@@ -615,11 +616,25 @@ _RESOLUTION_CODES = (
     "Workaround provided",
     "Resolved - No response from caller",
     "Not Resolved \u2013 Not Reproducible",
-    "Not Resolved \u2013 Problem Raised",
+    _HANDOFF_RESOLUTION_CODE,
+)
+_HANDOFF_HINTS = (
+    "did not recover",
+    "did not help",
+    "didn't recover",
+    "didn't help",
+    "wrong fix",
+    "not the wan",
+    "problem raised",
+    "not resolved",
+    "hand off",
+    "handed off",
+    "follow-up",
+    "application/db",
 )
 
 
-def _resolution_code(raw: str) -> str:
+def _resolution_code(raw: str, notes: str = "") -> str:
     text = (raw or "").strip()
     if text in _RESOLUTION_CODES:
         return text
@@ -627,6 +642,9 @@ def _resolution_code(raw: str) -> str:
     for code in _RESOLUTION_CODES:
         if folded == code.lower().replace("\u2013", "-"):
             return code
+    blob = f"{folded} {(notes or '').lower()}"
+    if any(hint in blob for hint in _HANDOFF_HINTS):
+        return _HANDOFF_RESOLUTION_CODE
     return _DEFAULT_RESOLUTION_CODE
 
 
@@ -661,7 +679,7 @@ def snow_resolve_incident(
         refreshed = snow_get_incident(pod, number=row.get("number") or number)
         rec = _first_record(refreshed, "incidents") or row
         return {"ok": True, "incident": rec, "configured": True}
-    code = _resolution_code(close_code)
+    code = _resolution_code(close_code, notes)
     body = {
         "state": "6",
         "incident_state": "6",
@@ -682,8 +700,8 @@ def snow_resolve_incident(
             "PATCH",
             "incident",
             sys_id=row["sys_id"],
-            params={"sysparm_input_display_value": "true"},
-            body={**body, "close_code": _DEFAULT_RESOLUTION_CODE},
+            params={},
+            body=body,
         )
         if out.get("error"):
             return out
