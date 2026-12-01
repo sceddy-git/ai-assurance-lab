@@ -87,7 +87,28 @@ def get_test_history(aid: str, test_name: str, agent_name: str, rounds: int = 12
     """Recent rounds, for comparing the last hour with the hour before."""
     pod = _pod_from_scope(aid)
     source = "pod" if agent_name.startswith(f"pod{pod.n}") else "cloud"
-    return {"testName": test_name, "agentName": agent_name, "rounds": pod.history(source, rounds)}
+    try:
+        n = int(rounds or 12)
+    except (TypeError, ValueError):
+        n = 12
+    n = max(1, min(n, 48))
+    rows = pod.history(source, n)
+    failed_or_slow = sum(1 for row in rows if not row.get("passed", False))
+    return {
+        "testName": test_name,
+        "agentName": agent_name,
+        "rounds": rows,
+        "slo": {
+            "under_ms": 3000,
+            "rounds_in_window": len(rows),
+            "ok": len(rows) - failed_or_slow,
+            "failed_or_slow": failed_or_slow,
+            "note": (
+                "History is this window only, not 28 days. "
+                "failed_or_slow is error-budget consumed in this window."
+            ),
+        },
+    }
 
 
 @thousandeyes.tool()

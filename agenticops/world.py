@@ -130,6 +130,8 @@ class Pod:
         if self.dhcp_primary_dns != HEALTHY_DNS and source == "pod":
             failed = failed or rng.uniform(0, 100) < 25.0
 
+        total_ms = round(dns_ms + network_ms + server_ms, 1)
+        available = not failed
         return {
             "source": source,
             "round": _round_index(at),
@@ -137,10 +139,11 @@ class Pod:
             "connect_time_ms": round(network_ms * 0.45, 1),
             "network_time_ms": round(network_ms, 1),
             "server_time_ms": round(server_ms, 1),
-            "total_time_ms": round(dns_ms + network_ms + server_ms, 1),
+            "total_time_ms": total_ms,
             "loss_pct": loss_pct,
             "jitter_ms": round(jitter_ms, 2),
-            "available": not failed,
+            "available": available,
+            "passed": available and total_ms < 3000.0,
         }
 
     def hops(self, source: str = "pod", at: float | None = None) -> list[dict[str, float | str]]:

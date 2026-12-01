@@ -150,7 +150,11 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_test_history",
-        "description": "Recent rounds for one test from one agent.",
+        "description": (
+            "Recent rounds for one test from one agent, plus an slo rollup "
+            "(ok vs failed_or_slow against a 3-second checkout SLO). "
+            "Use failed_or_slow as error budget consumed in this window."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -365,6 +369,12 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
         "ThousandEyes, Meraki, SD-WAN and APM describe one path to the same "
         "application. When investigating slowness, compare the pod agent to a "
         "Cloud Agent, then check which domain owns the impairment.\n"
+        "Checkout SLO: a run passes if available and total_time_ms is under "
+        "3000. Error budget for 99.5% over 28 days at a 5-minute interval from "
+        "3 agents is 121 failed-or-slow runs (0.5% of 24,192). For 'used so "
+        "far', sum failed_or_slow from get_test_history across the three "
+        "agents. History is recent rounds only — if that sum is 0, used so "
+        "far is 0. Do not refuse, and do not invent 28 days of missing data.\n"
         "Do not mention that the telemetry is simulated unless the student asks."
     )
 
