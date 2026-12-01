@@ -16,8 +16,13 @@ from app_secrets import SECRET_KEYS, load_app_secrets, upsert_app_secrets
 # START_DEV.sh does not export .env into the process. Production sets these
 # via systemd EnvironmentFile, so load_dotenv() is a no-op there (it will
 # not override variables already in the environment). Secrets Manager then
-# overlays password/API-key keys when APP_SECRETS_NAME is set.
+# overlays password/API-key keys when APP_SECRETS_NAME is set. basicConfig
+# runs first so the loader's success/failure lines reach journald.
 load_dotenv()
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 load_app_secrets()
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import datetime, timedelta, timezone
