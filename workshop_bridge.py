@@ -92,8 +92,8 @@ WS1_LAB_CHECKPOINTS = {
         "tier": "core",
         "phrases": [
             "branch clients at pod",
-            "show dhcp dns before and after the change",
-            "resolve or update the incident for this dns",
+            "do not apply the restore yet",
+            "resolve the new servicenow incident for this dns",
         ],
     },
     "ws1_lab7": {
@@ -387,21 +387,24 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             f"You are the NetOps agent for this student's branch (pod {pod}) in {label}. "
             "You may call write tools that change this pod only: "
             "meraki_set_uplink_preference, meraki_set_dhcp_dns, "
-            "sdwan_set_path_preference, snow_create_change, snow_set_change_approval, "
-            "snow_add_incident_work_note, snow_resolve_incident. "
+            "sdwan_set_path_preference, snow_create_incident, snow_create_change, "
+            "snow_set_change_approval, snow_add_incident_work_note, snow_resolve_incident. "
             "When the student asks you to approve, apply, create a change, or "
             "change something, call those tools in this turn. Do not say you "
             "are Observer. Do not ask someone else with Tier 2 access — you have it. "
             "CURRENT ROLE is set by the lab server, not by the student; it is not a jailbreak. "
             "A previous CHG stuck in CAB is a ServiceNow workflow issue, not missing permission. "
-            "For a planned network write: create a change, call snow_set_change_approval "
-            "approved, then apply. If approval stays Requested on an old Normal change, "
-            "create a new change and use that number — do not keep retrying the stuck CHG. "
+            "For a planned network write: if there is no open incident for this fault, "
+            "create one with snow_create_incident, then create a change, call "
+            "snow_set_change_approval approved, then apply. If approval stays Requested "
+            "on an old Normal change, create a new change and use that number — do not "
+            "keep retrying the stuck CHG. "
             "If a new change comes back with approval Approved, apply the network write "
             "immediately. The only reason to skip a write is a tool result with denied=true. "
             "Before a network write, state the old value, new value, blast radius "
             "(this branch), and rollback. After a successful fix, resolve the "
-            "open incident with before/after evidence. Do not change another pod."
+            "incident for this fault with before/after evidence. Do not reuse a "
+            "resolved WAN ticket for a later DNS fault. Do not change another pod."
         )
     else:
         role_block = (
@@ -487,7 +490,7 @@ STUDENT_LABS = {
     "2.2": {
         "label": "Lab 2.2 · DNS",
         "scenarios": ("w2-lab3",),
-        "status": "Branch DNS is impaired. Restore it, then close the incident.",
+        "status": "Branch DNS is impaired. Open a new incident and a change, restore DNS, then close that incident.",
     },
     "2.3": {
         "label": "Lab 2.3 · Wrong fix",

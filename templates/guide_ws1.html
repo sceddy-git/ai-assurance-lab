@@ -334,7 +334,7 @@
   <section id="lab22">
     <div class="sec-head"><div class="sec-tag">Lab 2.2 · 30 minutes · NetOps<a href="#">↑ top</a></div>
       <h2>Restore DNS</h2>
-      <div class="sec-desc">A different fault: branch DHCP hands out a dead DNS server. Healthy primary DNS is <code>10.10.0.10</code>.</div></div>
+      <div class="sec-desc">A different fault: branch DHCP hands out a dead DNS server. Healthy primary DNS is <code>10.10.0.10</code>. Lab 2.1’s WAN incident is already closed — open a <b>new</b> incident and a change for this one.</div></div>
 
     <div class="note"><span class="i">🎛️</span><div>In <b>Session Info</b>, click <b>Start Lab 2.2</b>.</div></div>
 
@@ -342,18 +342,22 @@
       <li><div><div class="st-t">Diagnose</div>
         <div class="prompt">Branch clients at Pod {{ n }} are failing or slowly resolving names. Check Meraki DHCP DNS and whether pod{{ n }}-checkout from the branch agent is affected. Propose the restore; do not apply it yet.</div>
       </div></li>
-      <li><div><div class="st-t">Restore and verify</div>
-        <div class="prompt">Restore DHCP primary DNS to 10.10.0.10. Show DHCP DNS before and after the change, and whether pod{{ n }}-checkout recovered.</div>
+      <li><div><div class="st-t">Open an incident and a change</div>
+        <div class="prompt">Create a new ServiceNow incident for this DNS fault at Pod {{ n }}, then a change request to restore DHCP primary DNS to 10.10.0.10. Do not apply the restore yet.</div>
+      </div></li>
+      <li><div><div class="st-t">Approve, restore, then prove it</div>
+        <div class="prompt">Approve that change, restore DHCP primary DNS to 10.10.0.10, and show DHCP DNS before and after. Did pod{{ n }}-checkout recover?</div>
       </div></li>
       <li><div><div class="st-t">Close the ticket</div>
-        <div class="prompt">Resolve or update the incident for this DNS fault at Pod {{ n }}. Include DHCP DNS before and after, and whether checkout recovered.</div>
+        <div class="prompt">Resolve the new ServiceNow incident for this DNS fault at Pod {{ n }}. Include DHCP DNS before and after, the change number, and whether checkout recovered.</div>
       </div></li>
     </ol>
     <h4>Checkpoint</h4>
     <ul class="tick">
       <li>I named the bad DNS server from the DHCP tool, not from memory</li>
+      <li>A new INC and a CHG exist for this DNS fault — not the WAN ticket from Lab 2.1</li>
       <li>After restore, primary DNS is 10.10.0.10 and checkout recovered</li>
-      <li>The incident reflects the restore, not only the chat</li>
+      <li>The new incident is resolved with evidence, not just a chat reply</li>
     </ul>
   </section>
 
