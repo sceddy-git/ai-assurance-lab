@@ -916,10 +916,10 @@ def _wants_html_output(user_message: str) -> bool:
 
 
 def _disable_thinking_if_needed(request_body: dict, model_id: str) -> None:
-    """Haiku/Sonnet 5.5 turn adaptive thinking on by default. That is extra
-    latency on every tool-parameter turn; off for the lab loop."""
-    mid = model_id or ""
-    if "claude-haiku-5-5" in mid or "claude-sonnet-5-5" in mid or "claude-sonnet-4-6" in mid:
+    """Haiku 5.5 turns adaptive thinking on by default. Off for the tool
+    loop. Sonnet 5.5 rejects type=disabled (it wants between_tools); omit
+    thinking there and let the answer pass stay a normal completion."""
+    if "claude-haiku-5-5" in (model_id or ""):
         request_body["thinking"] = {"type": "disabled"}
 
 # Optional Splunk AO observability - safe no-op if SPLUNK_AO_REALM/
