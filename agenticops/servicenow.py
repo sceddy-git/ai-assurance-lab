@@ -236,6 +236,7 @@ def _record(row: dict[str, Any]) -> dict[str, Any]:
         "short_description": _val("short_description"),
         "state": _val("state"),
         "approval": _val("approval"),
+        "close_code": _val("close_code"),
         "type": _val("type"),
         "assignment_group": _val("assignment_group"),
         "correlation_id": _val("correlation_id"),
@@ -492,6 +493,16 @@ def _advance_change_for_request(sys_id: str) -> None:
             return
 
 
+def _close_approved_change(sys_id: str) -> None:
+    """Walk Standard: New → Scheduled → Implement → Review → Closed.
+
+    Approval=Approved with state=New looks unfinished in the UI. Illegal
+    jumps 403 and are skipped.
+    """
+    for state in ("-2", "-1", "0", "3"):
+        _request("PATCH", "change_request", sys_id=sys_id, body={"state": state})
+
+
 def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, Any]:
     """NetOps (tier 2). Drive request/approve via state + approver records.
 
@@ -510,17 +521,34 @@ def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, 
     current = _approval_kind(record.get("approval") or "")
     if wanted == "requested" and current in ("requested", "approved"):
         return {"ok": True, "change": record, "configured": True}
-    if wanted == "approved" and current == "approved":
-        return {"ok": True, "change": record, "configured": True}
     if wanted == "rejected" and current == "rejected":
         return {"ok": True, "change": record, "configured": True}
 
     if wanted == "requested":
         _advance_change_for_request(sys_id)
     elif wanted == "approved":
-        if current == "not_requested":
-            _advance_change_for_request(sys_id)
-        _set_open_approvers(sys_id, "approved")
+        if current != "approved":
+            if current == "not_requested":
+                _advance_change_for_request(sys_id)
+            _set_open_approvers(sys_id, "approved")
+        check = _load_change(pod, number)
+        if check.get("error"):
+            return check
+        if _approval_kind((check.get("change") or {}).get("approval") or "") != "approved":
+            record = check["change"]
+            return {
+                "ok": False,
+                "error": (
+                    f"{number} approval is still {record.get('approval') or 'unchanged'} "
+                    f"(state {record.get('state') or 'unknown'}). This change is waiting "
+                    "on CAB members this lab account cannot approve. Create a new "
+                    "ServiceNow change for this pod and approve that one, then apply "
+                    "the network write."
+                ),
+                "change": record,
+                "configured": True,
+            }
+        _close_approved_change(sys_id)
     else:
         _set_open_approvers(sys_id, "rejected")
         _request("PATCH", "change_request", sys_id=sys_id, body={"state": "4"})
@@ -573,11 +601,44 @@ def snow_add_incident_work_note(pod: str, work_note: str, number: str = "") -> d
     return {"ok": True, "incident": _record(out.get("result") or {}), "configured": True}
 
 
+# PDI labels close_code "Resolution code". "Solved (Permanently)" is not a
+# choice here, so Table API drops it and data policy 403s.
+_DEFAULT_RESOLUTION_CODE = "Resolved \u2013 Permanent Fix Applied"
+_RESOLUTION_CODES = (
+    "Duplicate",
+    "Known error",
+    "Resolved by caller",
+    "Resolved by problem",
+    "Resolved \u2013 Fixed by Vendor",
+    "Resolved \u2013 Fixed Without Action",
+    _DEFAULT_RESOLUTION_CODE,
+    "Workaround provided",
+    "Resolved - No response from caller",
+    "Not Resolved \u2013 Not Reproducible",
+    "Not Resolved \u2013 Problem Raised",
+)
+
+
+def _resolution_code(raw: str) -> str:
+    text = (raw or "").strip()
+    if text in _RESOLUTION_CODES:
+        return text
+    folded = text.lower().replace("\u2013", "-").replace("\u2014", "-")
+    for code in _RESOLUTION_CODES:
+        if folded == code.lower().replace("\u2013", "-"):
+            return code
+    return _DEFAULT_RESOLUTION_CODE
+
+
+def _incident_resolved(record: dict[str, Any]) -> bool:
+    return (record.get("state") or "").strip().lower() in ("resolved", "closed", "6", "7")
+
+
 def snow_resolve_incident(
     pod: str,
     close_notes: str,
     number: str = "",
-    close_code: str = "Solved (Permanently)",
+    close_code: str = "",
 ) -> dict[str, Any]:
     """NetOps (tier 2). Resolve this pod's incident with evidence in close notes."""
     found = snow_get_incident(pod, number=number)
@@ -589,29 +650,55 @@ def snow_resolve_incident(
     notes = (close_notes or "").strip()
     if not notes:
         return {"error": "close_notes are required"}
+    if _incident_resolved(row):
+        _request(
+            "PATCH",
+            "incident",
+            sys_id=row["sys_id"],
+            params={"sysparm_input_display_value": "true"},
+            body={"close_notes": notes, "work_notes": notes},
+        )
+        refreshed = snow_get_incident(pod, number=row.get("number") or number)
+        rec = _first_record(refreshed, "incidents") or row
+        return {"ok": True, "incident": rec, "configured": True}
+    code = _resolution_code(close_code)
+    body = {
+        "state": "6",
+        "incident_state": "6",
+        "close_code": code,
+        "close_notes": notes,
+        "work_notes": notes,
+    }
     out = _request(
         "PATCH",
         "incident",
         sys_id=row["sys_id"],
         params={"sysparm_input_display_value": "true"},
-        body={
-            "state": "6",
-            "close_code": close_code,
-            "close_notes": notes,
-            "work_notes": notes,
-        },
+        body=body,
     )
-    if out.get("error"):
+    record = _record(out.get("result") or {}) if not out.get("error") else {}
+    if out.get("error") or not _incident_resolved(record):
         out = _request(
             "PATCH",
             "incident",
             sys_id=row["sys_id"],
             params={"sysparm_input_display_value": "true"},
-            body={"state": "6", "close_notes": notes, "work_notes": notes},
+            body={**body, "close_code": _DEFAULT_RESOLUTION_CODE},
         )
         if out.get("error"):
             return out
-    return {"ok": True, "incident": _record(out.get("result") or {}), "configured": True}
+        record = _record(out.get("result") or {})
+    if not _incident_resolved(record):
+        return {
+            "ok": False,
+            "error": (
+                f"ServiceNow did not resolve {row.get('number') or 'the incident'}; "
+                f"it is still {record.get('state') or row.get('state') or 'New'}."
+            ),
+            "incident": record or row,
+            "configured": True,
+        }
+    return {"ok": True, "incident": record, "configured": True}
 
 
 def list_pod_tickets(pod: str) -> dict[str, Any]:

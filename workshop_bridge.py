@@ -322,7 +322,7 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "snow_resolve_incident",
-        "description": "WRITE, Tier 2. Resolve this pod's ServiceNow incident. close_notes must include evidence.",
+        "description": "WRITE, Tier 2. Resolve this pod's ServiceNow incident. close_notes must include evidence. close_code is optional; the server maps it to this instance's Resolution code.",
         "input_schema": {
             "type": "object",
             "properties": {
