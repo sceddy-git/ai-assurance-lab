@@ -115,14 +115,18 @@ class _FakeSnow:
         if method == "PATCH":
             row = self.changes[sys_id]
             state = body.get("state")
-            if state:
+            if state == "3":
+                # This PDI rejects Review → Closed unless close notes are present.
+                if body.get("close_code") and body.get("close_notes"):
+                    row["state"] = "Closed"
+                    row["close_code"] = body["close_code"]
+            elif state:
                 row["state"] = {
                     "-4": "Assess",
                     "-3": "Authorize",
                     "-2": "Scheduled",
                     "-1": "Implement",
                     "0": "Review",
-                    "3": "Closed",
                     "4": "Canceled",
                 }.get(state, state)
             if "approval" in body and self.approval_sticks:

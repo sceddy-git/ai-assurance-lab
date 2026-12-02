@@ -497,10 +497,21 @@ def _close_approved_change(sys_id: str) -> None:
     """Walk Standard: New → Scheduled → Implement → Review → Closed.
 
     Approval=Approved with state=New looks unfinished in the UI. Illegal
-    jumps 403 and are skipped.
+    jumps 403 and are skipped. Review → Closed also 403s unless close_code
+    and close_notes are set; "successful" is the value this PDI accepts.
     """
-    for state in ("-2", "-1", "0", "3"):
+    for state in ("-2", "-1", "0"):
         _request("PATCH", "change_request", sys_id=sys_id, body={"state": state})
+    _request(
+        "PATCH",
+        "change_request",
+        sys_id=sys_id,
+        body={
+            "state": "3",
+            "close_code": "successful",
+            "close_notes": "Approved and implemented for this pod.",
+        },
+    )
 
 
 def snow_set_change_approval(pod: str, number: str, approval: str) -> dict[str, Any]:
