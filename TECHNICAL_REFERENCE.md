@@ -15,9 +15,10 @@ Student browser
   Application Load Balancer (ai-assurance-lab-alb, public subnets, ACM/TLS)
       │  forwards → target group ai-assurance-lab-tg (port 443)
       ▼
-  Auto Scaling Group (ai-assurance-lab-asg, 1-3x m6i.large, scales on ASG
-  avg CPU target-tracking @ 55%, discovered fresh per-deploy by deploy.sh —
-  do not hardcode an instance ID anywhere)
+  Auto Scaling Group (ai-assurance-lab-asg, min 1 / max 1 / desired 1,
+  m6i.large, scales on ASG avg CPU target-tracking @ 55% but cannot grow
+  past one instance — pod JSON is on local disk. Discovered fresh
+  per-deploy by deploy.sh — do not hardcode an instance ID anywhere)
       │  (per instance)
       ▼
   Nginx (reverse proxy, Let's Encrypt TLS, 180s proxy timeouts)
@@ -28,7 +29,7 @@ Student browser
       ├── AWS Cognito ──────── login / user management (Hosted UI, OAuth2 code flow)
       ├── AWS DynamoDB ─────── encrypted per-user MCP credentials
       ├── AWS Secrets Manager ── app passwords / API keys (`ai-assurance-lab/app-secrets`)
-      ├── AWS Bedrock ──────── Claude Haiku 4.5 (model calls + tool-use loop)
+      ├── AWS Bedrock ──────── Claude Haiku 5.5 chat; Sonnet 5.5 HTML artifacts
       ├── ThousandEyes MCP ─── https://api.thousandeyes.com/mcp   (hosted by Cisco)
       ├── Meraki MCP ───────── https://mcp.meraki.com/mcp         (hosted by Cisco)
       └── Splunk MCP ───────── user-supplied URL (local/tunneled or facilitator-hosted)
@@ -56,7 +57,7 @@ architecture and should not be referenced for any operational task.**
 | Domain | `ai.thousandeyeschannel.com` (Route 53 ALIAS A record → ALB, `EvaluateTargetHealth=true`) |
 | Load balancer | `ai-assurance-lab-alb` (internet-facing ALB, listeners on 80 + 443) |
 | Target group | `ai-assurance-lab-tg` (health check on port 443; members = current ASG instances) |
-| Auto Scaling Group | `ai-assurance-lab-asg` (min 1 / max 3 / desired 1, launch template `ai-assurance-lab-lt`, instance type `m6i.large`, spans `us-east-1a/b/c`, scales on `ASGAverageCPUUtilization` target-tracking @ 55%) |
+| Auto Scaling Group | `ai-assurance-lab-asg` (min 1 / max 1 / desired 1, launch template `ai-assurance-lab-lt`, instance type `m6i.large`, spans `us-east-1a/b/c`). Max is 1 while `agenticops/world.py` stores each pod as JSON on the instance disk. Raise max only after that state moves to a shared store. Target-tracking at 55% CPU is still attached; it cannot add a second instance while max is 1. |
 | EC2 instance(s) | Discovered fresh per-deploy from the ASG — **do not hardcode an instance ID**; run `aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names ai-assurance-lab-asg` (or just run `deploy.sh`, which does this automatically) to find the current one(s) |
 | Security group | `sg-07f716a418f2fb83d` (`ai-assurance-lab-sg`) — inbound 80, 443 only. No port 22. |
 | IAM instance profile | `EC2-SSM-Profile` → role `EC2-SSM-Role` (SSM Core + Bedrock invoke, DynamoDB CRUD, Cognito admin, Secrets Manager Get/Put on `ai-assurance-lab/app-secrets`) |
@@ -66,7 +67,7 @@ architecture and should not be referenced for any operational task.**
 | Cognito email sending | **SES** (`EmailSendingAccount=DEVELOPER`), source `thousandeyeschannel.com` (verified domain, DKIM/SPF green, production access, 50,000/day quota). Sender: `no-reply@thousandeyeschannel.com`, reply-to `sceddy@cisco.com`. Switched from the old `COGNITO_DEFAULT` mailer (50/day cap, unreliable — see "Email delivery" below) on 2026-09-01. |
 | DynamoDB table | `AIAssuranceLab-UserMCPCredentials` (partition key `email`, `PAY_PER_REQUEST`) |
 | DynamoDB table | `AIAssuranceLab-Classes` (partition key `class_id`, `PAY_PER_REQUEST`) — scheduled classes + QR join tokens, added 2026-09-22 for the class-scheduling feature |
-| Bedrock model | Chat `us.anthropic.claude-haiku-5-5`; HTML artifacts `us.anthropic.claude-sonnet-5-5`. Hybrid Sonnet rewrite is off (too slow); set `CLAUDE_MODEL_ID_ANSWER` to re-enable. |
+| Bedrock model | Chat `CLAUDE_MODEL_ID=us.anthropic.claude-haiku-5-5`. HTML artifacts `CLAUDE_MODEL_ID_HTML=us.anthropic.claude-sonnet-5-5`. Final answer `CLAUDE_MODEL_ID_ANSWER` must equal `CLAUDE_MODEL_ID` (hybrid Sonnet rewrite is off; it was too slow). These three live in the instance `.env`. `deploy.sh` does not overwrite `.env`. Settings → System Status → Run workshop smoke prints the three ids and fails if the answer model differs. |
 | App path on instance | `/home/ubuntu/ai-assurance-lab` |
 | systemd service | `flask-app` (Gunicorn, `--workers 2 --threads 6 --worker-class gthread --timeout 180` — threads added 2026-09-27 so the ~40-student join burst and concurrent chat traffic aren't serialized behind only 2 request slots; see "Registration capacity" below) |
 | Git remote | `https://github.com/sceddy-git/ai-assurance-lab` (branch `main`) |
@@ -131,6 +132,13 @@ password directly.
 
 ```
 app.py                 Flask app: routes, auth, chat/tool-use loop, admin APIs
+workshop_bridge.py     Workshop track, guide checkpoint phrases, role prompt, tool schemas
+agenticops/
+  gateway.py           Pod scope and tier policy in front of every workshop tool
+  world.py             Per-pod JSON world (instance disk; ASG max is 1 because of this)
+  mocks.py             ThousandEyes, Meraki, SD-WAN, and APM views of that world
+  servicenow.py        Live ServiceNow Table API; Standard changes; resolution codes
+  scenarios.py         Lab fault injection
 dynamo_db.py           DynamoDB CRUD + per-service connectivity tests + class CRUD
 mcp_client.py          Generic MCP client (Streamable HTTP) used for TE/Meraki/Splunk
 thousandeyes_admin.py  ThousandEyes v7 Administrative REST API (org-admin token) -
@@ -140,13 +148,17 @@ attachments.py         In-memory file upload processing (images/PDF/Excel) for c
 templates/
   lab.html             Main chat UI (Claude-style rendering, guide sidebar, attachments)
   credentials.html     Per-user credential management (TE, Meraki+OrgID, Splunk)
-  guide.html           In-app lab guide (rendered in an iframe sidebar + pop-out tab)
+  guide.html           AI Day lab guide (iframe sidebar + pop-out tab)
+  guide_ws1.html       AgenticOps workshop guide (Labs 1.1–2.3)
   admin_students.html  Student bulk/single add, list, delete-all, per-student disable/enable
   admin_classes.html   Class scheduling, QR code display, roster, class-wide disable/TE-cleanup
   admin_settings.html  Config, system status, logs, restart, git pull
   join.html            Public (no-auth) self-registration form for a class's QR link
 ec2-setup.sh           One-time bootstrap script for a fresh EC2 instance
 requirements.txt       Python deps (Flask, boto3, mcp SDK, pypdf, openpyxl, qrcode, etc.)
+tests/test_workshop_contract.py
+                       Offline gateway policy and ServiceNow adapter checks.
+                       deploy.sh runs these before it touches an instance.
 ```
 
 ## How credentials are stored

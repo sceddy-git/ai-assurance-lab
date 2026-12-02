@@ -468,7 +468,7 @@ def _extract_prospect_domain_from_screenshot(image_block: dict) -> Optional[dict
 # ----------------------------------------------------------------------
 # Bedrock context-window safety net.
 #
-# Claude Haiku 4.5 on Bedrock has a 200K-token context window. A few MCP
+# Claude Haiku 5.5 on Bedrock has a 200K-token context window. A few MCP
 # tools (mainly Meraki's bulk client/device listings and ThousandEyes'
 # detailed test results) can return 80K-300K+ tokens' worth of raw JSON
 # in a single tool_result. That result then gets echoed straight back
@@ -3620,6 +3620,52 @@ def update_settings():
     except Exception as e:
         logger.error(f"Error updating settings: {str(e)}")
         return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/admin/workshop/smoke', methods=['POST'])
+@login_required
+def workshop_smoke():
+    """Pre-class check: Standard change approve+close, both resolution codes, model ids.
+
+    Writes real ServiceNow rows under correlation id workshop-smoke.
+    """
+    user_email = session.get('user_email', '')
+    if not _is_proctor(user_email):
+        return jsonify({'error': 'Access denied'}), 403
+    from agenticops.servicenow import run_workshop_smoke
+    try:
+        result = run_workshop_smoke()
+    except Exception:
+        logger.exception("workshop smoke failed")
+        return jsonify({'ok': False, 'error': 'Workshop smoke check failed'}), 500
+    hybrid_off = CLAUDE_MODEL_ID_ANSWER == CLAUDE_MODEL_ID
+    result['models'] = {
+        'chat': CLAUDE_MODEL_ID,
+        'html': CLAUDE_MODEL_ID_HTML,
+        'answer': CLAUDE_MODEL_ID_ANSWER,
+        'hybrid_off': hybrid_off,
+    }
+    if not hybrid_off:
+        result['ok'] = False
+        result.setdefault('checks', []).append({
+            'name': 'model',
+            'ok': False,
+            'detail': (
+                f"Answer model {CLAUDE_MODEL_ID_ANSWER} differs from chat model "
+                f"{CLAUDE_MODEL_ID}. The Sonnet rewrite is on."
+            ),
+        })
+    else:
+        result.setdefault('checks', []).append({
+            'name': 'model',
+            'ok': True,
+            'detail': (
+                f"chat {CLAUDE_MODEL_ID}; html {CLAUDE_MODEL_ID_HTML}; "
+                f"answer {CLAUDE_MODEL_ID_ANSWER}"
+            ),
+        })
+    logger.info("Workshop smoke by %s ok=%s", user_email, result.get('ok'))
+    return jsonify(result)
 
 
 @app.route('/api/admin/system/status', methods=['GET'])

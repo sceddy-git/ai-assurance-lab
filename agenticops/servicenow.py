@@ -623,6 +623,7 @@ _HANDOFF_HINTS = (
     "did not help",
     "didn't recover",
     "didn't help",
+    "did not fix",
     "wrong fix",
     "not the wan",
     "problem raised",
@@ -630,8 +631,109 @@ _HANDOFF_HINTS = (
     "hand off",
     "handed off",
     "follow-up",
+    "follow up",
     "application/db",
+    "app owner",
+    "rolled back",
+    "rollback",
 )
+
+
+SMOKE_POD = "workshop-smoke"
+
+
+def _smoke_check(checks: list[dict[str, Any]], name: str, passed: bool, detail: str) -> None:
+    checks.append({"name": name, "ok": bool(passed), "detail": detail})
+
+
+def run_workshop_smoke() -> dict[str, Any]:
+    """Create a Standard change and two incidents, then read them back.
+
+    Uses correlation id workshop-smoke so the rows never appear on a student
+    pod. A check fails when ServiceNow accepts the write and the next read
+    does not show the expected approval, state, or resolution code.
+    """
+    checks: list[dict[str, Any]] = []
+    if not configured():
+        _smoke_check(checks, "configured", False, "ServiceNow is not configured on this lab.")
+        return {"ok": False, "checks": checks}
+    _smoke_check(checks, "configured", True, "ServiceNow credentials are set.")
+
+    created = snow_create_change(
+        SMOKE_POD,
+        "Workshop smoke change",
+        "Pre-class check. Safe to ignore.",
+    )
+    change = created.get("change") or {}
+    number = change.get("number") or ""
+    if created.get("error") or not number:
+        _smoke_check(checks, "create change", False, created.get("error") or "no change number")
+        return {"ok": False, "checks": checks}
+    _smoke_check(
+        checks,
+        "create change",
+        True,
+        f"{number} type {change.get('type') or 'unknown'} approval {change.get('approval') or 'unknown'}",
+    )
+
+    approved = snow_set_change_approval(SMOKE_POD, number, "approved")
+    if approved.get("error") and not approved.get("ok"):
+        _smoke_check(checks, "approve change", False, approved.get("error") or "approval failed")
+        return {"ok": False, "checks": checks}
+    fresh = snow_get_change(SMOKE_POD, number=number)
+    row = (fresh.get("changes") or [None])[0] or {}
+    approval_ok = _approval_kind(row.get("approval") or "") == "approved"
+    closed_ok = (row.get("state") or "").strip().lower() == "closed"
+    _smoke_check(
+        checks,
+        "approve change",
+        approval_ok,
+        f"{number} approval {row.get('approval') or 'unchanged'}",
+    )
+    _smoke_check(
+        checks,
+        "close change",
+        closed_ok,
+        f"{number} state {row.get('state') or 'unchanged'}",
+    )
+
+    def _resolve(label: str, code: str, notes: str) -> None:
+        opened = snow_create_incident(SMOKE_POD, f"Workshop smoke {label}", notes)
+        incident = opened.get("incident") or {}
+        inc_number = incident.get("number") or ""
+        if opened.get("error") or not inc_number:
+            _smoke_check(checks, f"create incident ({label})", False, opened.get("error") or "no incident number")
+            return
+        _smoke_check(checks, f"create incident ({label})", True, inc_number)
+        resolved = snow_resolve_incident(
+            SMOKE_POD,
+            notes,
+            number=inc_number,
+            close_code=code,
+        )
+        again = snow_get_incident(SMOKE_POD, number=inc_number)
+        got = (again.get("incidents") or [None])[0] or {}
+        state_ok = _incident_resolved(got)
+        code_ok = (got.get("close_code") or "") == code
+        detail = (
+            f"{inc_number} state {got.get('state') or 'unknown'}, "
+            f"resolution code {got.get('close_code') or 'missing'}"
+        )
+        if resolved.get("error") and not state_ok:
+            detail = resolved.get("error") or detail
+        _smoke_check(checks, f"resolve incident ({label})", state_ok and code_ok, detail)
+
+    _resolve(
+        "permanent fix",
+        _DEFAULT_RESOLUTION_CODE,
+        "Smoke: checkout recovered after the change.",
+    )
+    _resolve(
+        "problem raised",
+        _HANDOFF_RESOLUTION_CODE,
+        "Smoke: the change did not recover checkout. Handed to the app owner.",
+    )
+    return {"ok": all(item["ok"] for item in checks), "checks": checks}
 
 
 def _resolution_code(raw: str, notes: str = "") -> str:

@@ -1647,13 +1647,12 @@
                     alert(data.error || 'Could not switch agent');
                     return;
                 }
-                const labels = { observer: 'Observer · Tier 0', netops: 'NetOps · Tier 2' };
-                const label = labels[agent] || agent;
-                conversationHistory.push({
-                    role: 'assistant',
-                    content: `Role updated: I am now ${label}. Earlier turns as a different role no longer apply. I will use this role for the rest of this chat.`
-                });
                 saveChatHistory();
+                const fresh = { id: _newSessionId(), title: null, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+                chatSessions.push(fresh);
+                activeSessionId = fresh.id;
+                conversationHistory = [];
+                persistSessions();
                 window.location.reload();
             } catch (error) {
                 alert('Could not switch agent');

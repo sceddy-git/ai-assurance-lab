@@ -18,6 +18,8 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Instance-local JSON. The ASG max stays at 1 until this moves to a shared
+# store; a second instance would serve a different world for the same pod.
 STATE_DIR = Path(os.environ.get("AGENTICOPS_STATE_DIR", Path(__file__).resolve().parent.parent / "state"))
 ROUND_SECONDS = 300  # ThousandEyes rounds land every 5 minutes, as the guides assume
 # Start Lab backdates the fault so "last hour" is impaired and "hour before" is not.

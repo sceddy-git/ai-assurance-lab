@@ -393,6 +393,17 @@
                             </button>
                         </div>
                     </div>
+
+                    <div class="section" style="margin-top: 20px;">
+                        <h2>Workshop smoke</h2>
+                        <p class="help-text">Creates a Standard change and two incidents on ServiceNow (correlation id workshop-smoke), then reads them back. Fails if approval, close, or either resolution code does not stick, or if the Sonnet answer rewrite is on.</p>
+                        <div id="workshopSmokeBanner"></div>
+                        <div class="button-group" style="margin-top: 12px;">
+                            <button class="button button-primary" onclick="runWorkshopSmoke()">
+                                Run workshop smoke
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Logs Tab -->
@@ -601,6 +612,31 @@
                 })
                 .catch(err => {
                     el.innerHTML = `<p style="color: red;">Error loading status</p>`;
+                });
+        }
+
+        function runWorkshopSmoke() {
+            const el = document.getElementById('workshopSmokeBanner');
+            el.innerHTML = '<p>Running ServiceNow smoke…</p>';
+            fetch('/api/admin/workshop/smoke', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => {
+                    const ok = !!data.ok;
+                    const color = ok ? '#0b6b2f' : '#9b1c1c';
+                    const bg = ok ? '#e7f6ec' : '#fdecea';
+                    const title = ok ? 'Workshop smoke passed' : 'Workshop smoke failed';
+                    const lines = (data.checks || []).map(item => {
+                        const mark = item.ok ? '✓' : '✗';
+                        return `<li>${mark} ${escapeHtml(item.name || '')}: ${escapeHtml(item.detail || '')}</li>`;
+                    }).join('');
+                    const models = data.models || {};
+                    const modelLine = models.chat
+                        ? `<p>Models — chat ${escapeHtml(models.chat)}, html ${escapeHtml(models.html || '')}, answer ${escapeHtml(models.answer || '')}</p>`
+                        : '';
+                    el.innerHTML = `<div style="background:${bg};color:${color};border-radius:8px;padding:12px 14px;"><strong>${title}</strong>${modelLine}<ul style="margin:8px 0 0 18px;">${lines}</ul>${data.error ? `<p>${escapeHtml(data.error)}</p>` : ''}</div>`;
+                })
+                .catch(err => {
+                    el.innerHTML = `<p style="color: red;">Error: ${escapeHtml(String(err))}</p>`;
                 });
         }
 

@@ -15,7 +15,7 @@ live MCP (Model Context Protocol) integrations to ThousandEyes, Meraki, and
 
 - Email-based login via AWS Cognito, each student manages their own
   encrypted API credentials — never shared, never sent to the frontend
-- Claude (Haiku 4.5) via AWS Bedrock, with agentic multi-step tool use
+- Claude via AWS Bedrock (chat: Haiku 5.5, HTML artifacts: Sonnet 5.5), with agentic multi-step tool use
 - ThousandEyes and Meraki via Cisco's hosted MCP servers; Splunk via a
   user-supplied MCP server URL
 - Collapsed "explainer" trail in chat — each tool call and reasoning step
@@ -51,13 +51,23 @@ deployed and updated.
 
 ```
 app.py                 Flask app: routes, auth, chat/tool-use loop, admin APIs
+workshop_bridge.py     Workshop track, lab prompts, role prompt, Bedrock tool list
+agenticops/            Gateway, per-pod world, domain mocks, ServiceNow Table API
 dynamo_db.py           DynamoDB CRUD + per-service connectivity tests
 mcp_client.py          MCP client (Streamable HTTP) for TE/Meraki/Splunk
 crypto.py              Fernet encryption for stored tokens
 attachments.py         In-memory file upload processing for chat
-templates/             lab.html, credentials.html, guide.html, admin_*.html
+templates/             lab.html, guide_ws1.html, credentials.html, admin_*.html
+tests/                 Offline gateway and ServiceNow adapter checks (run by deploy.sh)
 ec2-setup.sh           One-time EC2 bootstrap script
 ```
+
+Chat model ids (`CLAUDE_MODEL_ID`, `CLAUDE_MODEL_ID_HTML`, `CLAUDE_MODEL_ID_ANSWER`)
+live in the instance `.env`, which a deploy does not overwrite. Keep
+`CLAUDE_MODEL_ID` and `CLAUDE_MODEL_ID_ANSWER` on the same Haiku 5.5 id.
+Settings → System Status → **Run workshop smoke** checks that, and that a
+Standard change can be approved and closed and that both resolution codes
+stick, before a class.
 
 Resetting students between cohorts is done via the **Students** admin page in
 the app (Delete All + bulk re-upload), not a CLI script — see

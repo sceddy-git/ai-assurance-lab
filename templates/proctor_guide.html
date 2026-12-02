@@ -206,7 +206,7 @@ flowchart TD
       <div class="card te">
         <h4>AI &amp; tools</h4>
         <ul>
-          <li><b>Claude</b> (Haiku 4.5 by default) via <b>AWS Bedrock</b> — does the actual reasoning and tool selection</li>
+          <li><b>Claude</b> (Haiku 5.5 for chat, Sonnet 5.5 for HTML) via <b>AWS Bedrock</b> — does the actual reasoning and tool selection</li>
           <li><b>MCP servers</b>: ThousandEyes (Cisco-hosted), Meraki (Cisco-hosted), Splunk (optional) — Claude calls these directly with each student's own bearer token</li>
           <li><b>Splunk Agent Observability</b> — every chat turn logged as a trace with LLM/tool/agent spans and scored on 6 metrics</li>
         </ul>

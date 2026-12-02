@@ -19,11 +19,11 @@ lab session**.
 |---|---|
 | Student URL | **https://ai.thousandeyeschannel.com** |
 | Login | AWS Cognito (email + password), Hosted UI |
-| AI backend | AWS Bedrock, Claude Haiku 4.5 |
+| AI backend | AWS Bedrock. Chat is Claude Haiku 5.5. HTML artifacts use Sonnet 5.5. The answer rewrite stays on Haiku (`CLAUDE_MODEL_ID_ANSWER` equals `CLAUDE_MODEL_ID`). |
 | Credential storage | Encrypted per-user in DynamoDB (`AIAssuranceLab-UserMCPCredentials`) |
 | MCP integrations | ThousandEyes (hosted), Meraki (hosted), Splunk (student/facilitator-provided URL) |
 | Class scheduling | `/admin/classes` - QR self-registration per class, roster view, disable/TE-cleanup actions |
-| Infra | Auto Scaling Group `ai-assurance-lab-asg` (1-3x `m6i.large` behind ALB `ai-assurance-lab-alb`, scales on CPU), Nginx + Let's Encrypt TLS, Flask/Gunicorn via systemd, managed via AWS SSM (no SSH). See `TECHNICAL_REFERENCE.md` for the full infra table. |
+| Infra | Auto Scaling Group `ai-assurance-lab-asg` (max 1 `m6i.large` behind ALB `ai-assurance-lab-alb` — pod state is on the instance disk), Nginx + Let's Encrypt TLS, Flask/Gunicorn via systemd, managed via AWS SSM (no SSH). See `TECHNICAL_REFERENCE.md` for the full infra table. Before a workshop, Settings → System Status → Run workshop smoke. |
 
 The lab is **designed to stay running between sessions** — you don't need to
 redeploy anything to run another cohort. You only need to reset the student list

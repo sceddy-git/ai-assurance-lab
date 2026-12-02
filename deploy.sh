@@ -2,7 +2,7 @@
 # AI Assurance Lab - Deploy to all running instances
 #
 # Context (2026-11-09): the app moved from a single named EC2 instance to an
-# Auto Scaling Group (ai-assurance-lab-asg, 1-3x m6i.large behind an ALB,
+# Auto Scaling Group (ai-assurance-lab-asg, max 1x m6i.large behind an ALB,
 # scaling on CPU). A deploy now has to reach every instance currently in the
 # group, not one hardcoded instance ID - the ASG's membership changes on its
 # own as it scales, so this script always discovers the current instance
@@ -22,12 +22,40 @@
 
 set -uo pipefail
 
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+echo ""
+echo "🧪 Workshop contract checks (no Bedrock, no ServiceNow)..."
+if [ -x "$ROOT/venv/bin/python3" ]; then
+  PY="$ROOT/venv/bin/python3"
+else
+  PY="python3"
+fi
+"$PY" -m unittest tests.test_workshop_contract
+if [ $? -ne 0 ]; then
+  echo "❌ Contract checks failed. Deploy aborted."
+  exit 1
+fi
+
 REGION="us-east-1"
 ASG_NAME="ai-assurance-lab-asg"
 APP_DIR="/home/ubuntu/ai-assurance-lab"
 
 echo "🚀 AI Assurance Lab - Fleet Deploy"
 echo "===================================="
+
+echo ""
+echo "🔒 Capping $ASG_NAME at 1 instance (pod JSON is on instance disk)..."
+if aws autoscaling update-auto-scaling-group \
+  --auto-scaling-group-name "$ASG_NAME" \
+  --region "$REGION" \
+  --min-size 1 --max-size 1 --desired-capacity 1; then
+  echo "   ✅ min=1 max=1 desired=1"
+else
+  echo "❌ Could not set the ASG max to 1. Deploy aborted so a scale-out cannot split workshop pods."
+  exit 1
+fi
 
 echo ""
 echo "🔎 Discovering current ASG instances ($ASG_NAME)..."
@@ -43,6 +71,11 @@ fi
 
 INSTANCE_COUNT=$(echo "$INSTANCE_IDS" | wc -w | tr -d ' ')
 echo "✅ Found $INSTANCE_COUNT instance(s): $INSTANCE_IDS"
+if [ "$INSTANCE_COUNT" -gt 1 ]; then
+  echo "⚠️  More than one instance is InService. Pod JSON lives on each instance disk."
+  echo "    Workshop students can land on different worlds until state moves to shared storage."
+  echo "    ASG max should stay at 1 for workshop days."
+fi
 
 # A freshly-launched ASG instance can be "InService" at the ASG level before
 # its SSM agent has finished checking in - sending a command too early fails
