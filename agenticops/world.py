@@ -63,6 +63,49 @@ WIRELESS_BASELINE: dict[str, float] = {
 
 DNS_BASELINE_MS = 15.0
 HEALTHY_DNS = "10.10.0.10"
+IDENTITY_SSID = "Branch-Corp"
+
+
+@dataclass(frozen=True)
+class Runbook:
+    """A named action the agent may execute, at one tier, for one symptom."""
+
+    id: str
+    name: str
+    symptom: str
+    tier: int
+    write: str
+    rollback: str
+
+
+# The catalog lives on the pod world, not in a separate product. Tier 1 is
+# tested and reversible. Tier 2 still needs a person.
+RUNBOOKS: dict[str, Runbook] = {
+    "rb-rollback-checkout": Runbook(
+        id="rb-rollback-checkout",
+        name="Roll back the checkout flag",
+        symptom="release",
+        tier=1,
+        write="app_rollback_checkout_flag",
+        rollback="Re-apply the checkout flag and the slow database path",
+    ),
+    "rb-move-uplink": Runbook(
+        id="rb-move-uplink",
+        name="Move the uplink",
+        symptom="w1-lab3-A",
+        tier=2,
+        write="meraki_set_uplink_preference",
+        rollback="Set uplink preference back to wan1",
+    ),
+    "rb-restore-dns": Runbook(
+        id="rb-restore-dns",
+        name="Restore DNS",
+        symptom="w2-lab3",
+        tier=2,
+        write="meraki_set_dhcp_dns",
+        rollback="Restore the previous DHCP primary DNS",
+    ),
+}
 
 
 def _round_index(at: float | None = None) -> int:
@@ -89,6 +132,13 @@ class Pod:
     faults: list[str] = field(default_factory=list)
     active_lab: str = ""  # student-started lab id, e.g. "1.3"; never shown as A/B/C
     fault_at: float = 0.0  # unix time current faults began; 0 = none
+    checkout_flag_flipped: bool = False
+    identity_decision: str = "access-accept"
+    identity_reason: str = ""
+    identity_ssid: str = IDENTITY_SSID
+    identity_success_pct: float = 99.2
+    killed: bool = False
+    draft_runbooks: list[dict[str, str | int | bool]] = field(default_factory=list)
 
     # ---------------------------------------------------------------- paths
 
@@ -136,6 +186,13 @@ class Pod:
         if self.dhcp_primary_dns != HEALTHY_DNS and source == "pod":
             failed = failed or rng.uniform(0, 100) < 25.0
 
+        # Identity fails the branch session before any WAN hop. Cloud never
+        # traverses the branch policy set, so it stays up.
+        session_established = True
+        if self.identity_decision == "access-reject" and source == "pod":
+            session_established = False
+            failed = True
+
         total_ms = round(dns_ms + network_ms + server_ms, 1)
         available = not failed
         return {
@@ -150,7 +207,25 @@ class Pod:
             "jitter_ms": round(jitter_ms, 2),
             "available": available,
             "passed": available and total_ms < 3000.0,
+            "session_established": session_established,
         }
+
+    def change_events(self) -> list[dict[str, str | int]]:
+        """Splunk's view. Healthy pods, and the Workshop 1 app fault, have no recent change."""
+        if not self.checkout_flag_flipped:
+            return []
+        return [
+            {
+                "age_minutes": 20,
+                "sourcetype": "app:deploy",
+                "event": "feature_flag checkout_slow_db flipped on",
+            },
+            {
+                "age_minutes": 15,
+                "sourcetype": "app:error",
+                "event": "checkout.db.query duration matches the slow span",
+            },
+        ]
 
     def hops(self, source: str = "pod", at: float | None = None) -> list[dict[str, float | str]]:
         """Path visualization. The hop where loss begins is the whole point."""
@@ -232,3 +307,17 @@ class Pod:
         pod = cls(n=n)
         pod.save()
         return pod
+
+
+def runbook_denial(pod: Pod, tool: str, runbook_id: str, effective_tier: int) -> str | None:
+    """Why a Tier 1 write is refused, or None when the named runbook matches."""
+    if tool != "app_rollback_checkout_flag":
+        return None
+    rb = RUNBOOKS.get(runbook_id)
+    if rb is None or rb.write != tool:
+        return "no tested runbook authorizes this write"
+    if rb.tier > effective_tier:
+        return f"{rb.name} needs Tier {rb.tier}"
+    if rb.symptom not in pod.faults:
+        return "runbook does not match the active fault"
+    return None

@@ -995,7 +995,7 @@ def create_class(class_id: str, name: str, location: str, class_date: str,
     (e.g. 'YYYY-MM-DD') - display formatting only, not used for any
     automatic disable logic (disabling is always a manual proctor action).
 
-    `track` is `aiday` (default, live MCP), `ws1`, or `ws2`. Missing track on
+    `track` is `aiday` (default, live MCP), `ws1`, `ws2`, or `ws3`. Missing track on
     older rows is treated as aiday by workshop_bridge.normalize_track().
     """
     table = get_classes_table()

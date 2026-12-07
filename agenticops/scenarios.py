@@ -79,6 +79,30 @@ def _clear_w2_lab4_s2(pod: Pod) -> None:
     pod.app["error_rate_pct"] = 0.0
 
 
+def _apply_release(pod: Pod) -> None:
+    pod.checkout_flag_flipped = True
+    pod.app_flag_slow_db = True
+    pod.app["db_span_ms"] = 40.0 + 3200.0
+
+
+def _clear_release(pod: Pod) -> None:
+    pod.checkout_flag_flipped = False
+    pod.app_flag_slow_db = False
+    pod.app["db_span_ms"] = 40.0
+
+
+def _apply_identity(pod: Pod) -> None:
+    pod.identity_decision = "access-reject"
+    pod.identity_reason = "certificate mismatch"
+    pod.identity_success_pct = 0.0
+
+
+def _clear_identity(pod: Pod) -> None:
+    pod.identity_decision = "access-accept"
+    pod.identity_reason = ""
+    pod.identity_success_pct = 99.2
+
+
 class Scenario:
     def __init__(
         self,
@@ -162,5 +186,21 @@ SCENARIOS: dict[str, Scenario] = {
         # flag change fixes it.
         lambda pod: not pod.app_flag_checkout_errors,
         "Application owner runs flag off; failing back the WAN changes nothing",
+    ),
+    "release": Scenario(
+        "release",
+        "Checkout flag flipped in the last hour; the database call is slow",
+        _apply_release,
+        _clear_release,
+        lambda pod: not pod.checkout_flag_flipped and not pod.app_flag_slow_db,
+        "Tier 1 runbook: roll back the checkout flag",
+    ),
+    "identity": Scenario(
+        "identity",
+        "Branch policy set rejects the certificate",
+        _apply_identity,
+        _clear_identity,
+        lambda pod: pod.identity_decision == "access-accept",
+        "No tested runbook. Tier 2 restores trust after a person approves",
     ),
 }

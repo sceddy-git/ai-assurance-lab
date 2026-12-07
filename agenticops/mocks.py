@@ -24,7 +24,9 @@ try:
 except ImportError:  # mcp 1.x, as pinned by the live AI Assurance app
     from mcp.server.fastmcp import FastMCP as MCPServer
 
-from .world import Pod
+from dataclasses import asdict
+
+from .world import IDENTITY_SSID, RUNBOOKS, Pod
 
 _POD_RE = re.compile(r"(\d+)")
 
@@ -325,11 +327,101 @@ def apm_spans(namespace: str) -> dict:
     }
 
 
+# -------------------------------------------------------------------- Splunk
+
+splunk = MCPServer("splunk-mock")
+
+
+@splunk.tool()
+def splunk_search(index: str) -> dict:
+    """Recent change and error events for this pod. Empty means nothing shipped."""
+    pod = _pod_from_scope(index)
+    return {"index": index, "events": pod.change_events()}
+
+
+# ------------------------------------------------------------------ Identity
+
+identity = MCPServer("identity-mock")
+
+
+@identity.tool()
+def identity_policy_result(site_id: str) -> dict:
+    """Branch policy set: accept or reject, the reason, and the SSID."""
+    pod = _pod_from_scope(site_id)
+    return {
+        "siteId": site_id,
+        "ssid": pod.identity_ssid or IDENTITY_SSID,
+        "decision": pod.identity_decision,
+        "reason": pod.identity_reason,
+        "successRatePercent": pod.identity_success_pct,
+    }
+
+
+@identity.tool()
+def identity_restore_trust(site_id: str) -> dict:
+    """WRITE, Tier 2. Untested. Restore branch certificate trust after a person approves."""
+    pod = _pod_from_scope(site_id)
+    pod.identity_decision = "access-accept"
+    pod.identity_reason = ""
+    pod.identity_success_pct = 99.2
+    if "identity" in pod.faults:
+        pod.faults.remove("identity")
+    pod.save()
+    return {"siteId": site_id, "decision": pod.identity_decision, "applied": True}
+
+
+# ------------------------------------------------------------------ Runbooks
+
+runbooks = MCPServer("runbooks-mock")
+
+
+@runbooks.tool()
+def list_runbooks(pod_id: str) -> dict:
+    """Tested catalog plus any draft this pod has written and not executed."""
+    pod = _pod_from_scope(pod_id)
+    return {
+        "podId": pod_id,
+        "runbooks": [asdict(item) for item in RUNBOOKS.values()],
+        "drafts": list(pod.draft_runbooks),
+    }
+
+
+@runbooks.tool()
+def draft_runbook(pod_id: str, name: str, symptom: str) -> dict:
+    """Record an untested runbook. This does not change the network or the app."""
+    pod = _pod_from_scope(pod_id)
+    draft = {"name": name, "symptom": symptom, "tier": 2, "tested": False}
+    pod.draft_runbooks.append(draft)
+    pod.save()
+    return {"podId": pod_id, "drafted": True, "runbook": draft}
+
+
+@runbooks.tool()
+def app_rollback_checkout_flag(pod_id: str, runbook_id: str) -> dict:
+    """WRITE, Tier 1. Roll back the checkout flag. The gateway checks the runbook first."""
+    pod = _pod_from_scope(pod_id)
+    pod.checkout_flag_flipped = False
+    pod.app_flag_slow_db = False
+    pod.app["db_span_ms"] = 40.0
+    if "release" in pod.faults:
+        pod.faults.remove("release")
+    pod.save()
+    return {
+        "podId": pod_id,
+        "runbookId": runbook_id,
+        "checkoutFlag": False,
+        "applied": True,
+    }
+
+
 SERVERS: dict[str, MCPServer] = {
     "thousandeyes": thousandeyes,
     "meraki": meraki,
     "sdwan": sdwan,
     "apm": apm,
+    "splunk": splunk,
+    "identity": identity,
+    "runbooks": runbooks,
 }
 
 

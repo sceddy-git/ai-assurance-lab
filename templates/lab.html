@@ -1174,7 +1174,9 @@
                         <span>View as</span>
                         <select id="trackSwitcher" class="track-switcher" aria-label="Preview track" onchange="switchProctorTrack(this.value)">
                             <option value="aiday" {% if track == 'aiday' %}selected{% endif %}>AI Day</option>
-                            <option value="ws1" {% if track in ('ws1', 'ws2') %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · Foundations + Assisted Operations</option>
+                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · AI assisted ops</option>
+                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2 · AI Workflows</option>
+                            <option value="ws3" {% if track == 'ws3' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 3 · AI AgenticOps automation</option>
                         </select>
                     </label>
                     {% endif %}
@@ -1201,6 +1203,14 @@
                         <div class="service-item">
                             <span class="status-dot {% if servicenow_configured %}connected{% else %}disconnected{% endif %}" id="snow-status-dot"></span>
                             <span>ServiceNow</span>
+                        </div>
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>Splunk</span>
+                        </div>
+                        <div class="service-item">
+                            <span class="status-dot connected"></span>
+                            <span>Identity</span>
                         </div>
                         {% else %}
                         <div class="service-item">
@@ -1321,10 +1331,21 @@
                         <div class="info-title">My pod</div>
                         <div class="info-value" id="pod-lab-status">Loading…</div>
                         <div class="pod-lab-actions">
+                            {% if track == 'ws2' %}
+                            <button type="button" class="pod-lab-btn" data-lab="2.1">Start Lab 2.1</button>
+                            <button type="button" class="pod-lab-btn" data-lab="2.2">Start Lab 2.2</button>
+                            <button type="button" class="pod-lab-btn" data-lab="2.3">Start Lab 2.3</button>
+                            {% elif track == 'ws3' %}
+                            <button type="button" class="pod-lab-btn" data-lab="3.1">Start Lab 3.1</button>
+                            <button type="button" class="pod-lab-btn" data-lab="3.2">Start Lab 3.2</button>
+                            <button type="button" class="pod-lab-btn" data-lab="3.3">Start Lab 3.3</button>
+                            <button type="button" class="pod-lab-btn secondary" id="kill-switch-btn">Kill switch</button>
+                            {% else %}
                             <button type="button" class="pod-lab-btn" data-lab="1.3">Start Lab 1.3</button>
                             <button type="button" class="pod-lab-btn" data-lab="2.1">Start Lab 2.1</button>
                             <button type="button" class="pod-lab-btn" data-lab="2.2">Start Lab 2.2</button>
                             <button type="button" class="pod-lab-btn" data-lab="2.3">Start Lab 2.3</button>
+                            {% endif %}
                             <button type="button" class="pod-lab-btn secondary" id="pod-reset-btn">Reset my pod</button>
                         </div>
                     </div>
@@ -1332,7 +1353,7 @@
 
                     <div class="info-section">
                         <div class="info-title">Status</div>
-                        <div class="info-value" id="availability-status">{% if is_workshop %}ThousandEyes · Meraki · SD-WAN · Application · ServiceNow{% else %}Loading...{% endif %}</div>
+                        <div class="info-value" id="availability-status">{% if is_workshop %}ThousandEyes · Meraki · SD-WAN · Application · Splunk · Identity · ServiceNow{% else %}Loading...{% endif %}</div>
                     </div>
 
                     <div class="info-section" id="token-usage-section" style="display:none;">
@@ -1876,6 +1897,25 @@
             }
         }
 
+        async function engageKillSwitch() {
+            const el = document.getElementById('pod-lab-status');
+            if (!confirm('Drop this pod to Tier 0? Writes will be refused until you reset the pod.')) return;
+            document.querySelectorAll('.pod-lab-btn').forEach((btn) => { btn.disabled = true; });
+            try {
+                const response = await fetch('/api/workshop/kill-switch', { method: 'POST' });
+                const data = await response.json();
+                if (!response.ok) {
+                    if (el) el.textContent = data.error || 'Could not engage the kill switch';
+                    return;
+                }
+                renderPodLabStatus(data);
+            } catch (error) {
+                if (el) el.textContent = 'Could not engage the kill switch';
+            } finally {
+                document.querySelectorAll('.pod-lab-btn').forEach((btn) => { btn.disabled = false; });
+            }
+        }
+
         async function resetMyPod() {
             const el = document.getElementById('pod-lab-status');
             if (!confirm('Reset this pod to a healthy baseline?')) return;
@@ -1904,6 +1944,8 @@
             });
             const resetBtn = document.getElementById('pod-reset-btn');
             if (resetBtn) resetBtn.addEventListener('click', resetMyPod);
+            const killBtn = document.getElementById('kill-switch-btn');
+            if (killBtn) killBtn.addEventListener('click', engageKillSwitch);
             checkAdminAccess();
             loadMyProgress();
             messageInput.focus();
@@ -1918,9 +1960,9 @@
         // ---- Self-serve progress checklist (Session Info sidebar) ----
         const PROGRESS_MODULE_LABELS = {
             te: 'ThousandEyes', meraki: 'Meraki', splunk: 'Splunk (bonus)',
-            ws1: 'Workshop 1 labs', ws2: 'Workshop 2 labs',
+            ws1: 'AI assisted ops', ws2: 'AI Workflows', ws3: 'AI AgenticOps automation',
         };
-        const PROGRESS_MODULE_ORDER = ['te', 'meraki', 'splunk', 'ws1', 'ws2'];
+        const PROGRESS_MODULE_ORDER = ['te', 'meraki', 'splunk', 'ws1', 'ws2', 'ws3'];
 
         // Checkpoint id -> label lookup (e.g. 'te_lab2' -> 'Lab 2: The
         // Outage Call'), populated from /api/my-progress the first time it

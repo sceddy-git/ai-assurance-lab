@@ -76,6 +76,7 @@ try:
         AGENTS,
         WS1_LAB_CHECKPOINTS,
         WS2_LAB_CHECKPOINTS,
+        WS3_LAB_CHECKPOINTS,
         class_track,
         is_workshop,
         normalize_track,
@@ -93,11 +94,12 @@ except Exception:
         "workshop_bridge failed to import; workshops disabled, AI Day continues"
     )
     WORKSHOP_BEDROCK_TOOLS = []
-    TRACK_LABELS = {"aiday": "AI Day", "ws1": "Workshop 1", "ws2": "Workshop 2"}
+    TRACK_LABELS = {"aiday": "AI Day", "ws1": "Workshop 1", "ws2": "Workshop 2", "ws3": "Workshop 3"}
     TRACK_TITLES = {
         "aiday": "AI Assurance Lab",
-        "ws1": "Foundations + Assisted Operations",
-        "ws2": "Foundations + Assisted Operations",
+        "ws1": "AI assisted ops",
+        "ws2": "AI Workflows",
+        "ws3": "AI AgenticOps automation",
     }
     AGENTS = {
         "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read + incident create"},
@@ -105,6 +107,7 @@ except Exception:
     }
     WS1_LAB_CHECKPOINTS = {}
     WS2_LAB_CHECKPOINTS = {}
+    WS3_LAB_CHECKPOINTS = {}
 
     def class_track(cls=None):
         return "aiday"
@@ -705,6 +708,8 @@ def _checkpoints_for_track(track: str):
         return WS1_LAB_CHECKPOINTS
     if t == "ws2":
         return WS2_LAB_CHECKPOINTS
+    if t == "ws3":
+        return WS3_LAB_CHECKPOINTS
     return LAB_CHECKPOINTS
 
 
@@ -1313,7 +1318,11 @@ def lab():
 def guide():
     """Lab guide for this student's class track. Missing track is AI Day."""
     track, pod = _student_track_and_pod()
-    template = "guide_ws1.html" if is_workshop(track) else "guide.html"
+    template = {
+        "ws1": "guide_ws1.html",
+        "ws2": "guide_ws2.html",
+        "ws3": "guide_ws3.html",
+    }.get(track, "guide.html")
     response = make_response(render_template(
         template,
         pod=pod,
@@ -1399,7 +1408,7 @@ def api_workshop_pod():
     if err:
         return err
     try:
-        return jsonify(student_pod_status(int(pod)))
+        return jsonify(student_pod_status(int(pod), track))
     except Exception:
         logger.exception("workshop pod status failed")
         return jsonify({'error': 'Could not load pod status'}), 500
@@ -1409,12 +1418,12 @@ def api_workshop_pod():
 @login_required
 def api_workshop_start_lab():
     """Reset this student's pod and start one lab. Lab 1.3 is a random variant."""
-    _track, pod, err = _workshop_own_pod()
+    track, pod, err = _workshop_own_pod()
     if err:
         return err
     lab = str((request.get_json(silent=True) or {}).get('lab') or '').strip()
     try:
-        payload = start_student_lab(int(pod), lab)
+        payload = start_student_lab(int(pod), lab, track)
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     except Exception:
@@ -1431,16 +1440,37 @@ def api_workshop_start_lab():
 @login_required
 def api_workshop_reset_mine():
     """Reset this student's pod to a healthy baseline."""
-    _track, pod, err = _workshop_own_pod()
+    track, pod, err = _workshop_own_pod()
     if err:
         return err
     try:
         reset_pod(int(pod))
-        payload = student_pod_status(int(pod))
+        payload = student_pod_status(int(pod), track)
     except Exception:
         logger.exception("workshop student reset failed")
         return jsonify({'error': 'Could not reset this pod'}), 500
     logger.info("User %s reset pod %s", session.get('user_email'), pod)
+    return jsonify(payload)
+
+
+@app.route('/api/workshop/kill-switch', methods=['POST'])
+@login_required
+def api_workshop_kill_switch():
+    """Student control. Drops this pod to Tier 0 until the pod is reset."""
+    track, pod, err = _workshop_own_pod()
+    if err:
+        return err
+    try:
+        from agenticops.world import Pod
+
+        pod_obj = Pod.load(int(pod))
+        pod_obj.killed = True
+        pod_obj.save()
+        payload = student_pod_status(int(pod), track)
+    except Exception:
+        logger.exception("workshop kill switch failed")
+        return jsonify({'error': 'Could not engage the kill switch'}), 500
+    logger.info("User %s engaged the kill switch on pod %s", session.get('user_email'), pod)
     return jsonify(payload)
 
 
@@ -1946,6 +1976,12 @@ def chat():
                                     "snow_set_change_approval": "servicenow",
                                     "snow_add_incident_work_note": "servicenow",
                                     "snow_resolve_incident": "servicenow",
+                                    "splunk_search": "splunk",
+                                    "identity_policy_result": "identity",
+                                    "identity_restore_trust": "identity",
+                                    "list_runbooks": "runbooks",
+                                    "draft_runbook": "runbooks",
+                                    "app_rollback_checkout_flag": "runbooks",
                                 }.get(tool_name)
                                 if tool_module:
                                     modules_used.add(tool_module)

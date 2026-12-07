@@ -138,7 +138,9 @@
                     {% if workshops_enabled %}
                     <select id="classTrack" name="track" aria-label="Class track">
                         <option value="aiday" selected>AI Day</option>
-                        <option value="ws1">Workshop 1 · Observer + NetOps</option>
+                        <option value="ws1">Workshop 1 · AI assisted ops</option>
+                        <option value="ws2">Workshop 2 · AI Workflows</option>
+                        <option value="ws3">Workshop 3 · AI AgenticOps automation</option>
                     </select>
                     {% else %}
                     <input type="hidden" id="classTrack" name="track" value="aiday">
@@ -245,7 +247,7 @@
                         return;
                     }
                     empty.style.display = 'none';
-                    const TRACK = { aiday: 'AI Day', ws1: 'Workshop 1 · Observer + NetOps', ws2: 'Workshop 1 · Observer + NetOps' };
+                    const TRACK = { aiday: 'AI Day', ws1: 'Workshop 1 · AI assisted ops', ws2: 'Workshop 2 · AI Workflows', ws3: 'Workshop 3 · AI AgenticOps automation' };
                     classes.forEach(cls => {
                         const track = cls.track || 'aiday';
                         const row = tbody.insertRow();
@@ -305,7 +307,7 @@
                 .then(data => {
                     const roster = data.roster || [];
                     const track = (data.class || {}).track || cls.track || 'aiday';
-                    const workshop = track === 'ws1' || track === 'ws2';
+                    const workshop = track === 'ws1' || track === 'ws2' || track === 'ws3';
                     let html = '';
                     if (roster.length === 0) {
                         html = '<p style="color:#999;">No students enrolled yet.</p>';

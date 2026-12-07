@@ -43,6 +43,38 @@ class GatewayPolicyTests(unittest.TestCase):
         self.assertEqual(result["preference"], "wan2")
         self.assertIn("7", result["networkId"])
 
+    def test_tier1_runbook_requires_a_matching_fault(self):
+        gateway = Gateway(7, tier=2, actor="pod7-netops")
+        with self.assertRaises(PolicyDenied) as caught:
+            gateway.call_sync("app_rollback_checkout_flag", runbook_id="rb-rollback-checkout")
+        self.assertIn("does not match", str(caught.exception))
+
+    def test_matching_runbook_rolls_the_flag_back(self):
+        from agenticops.scenarios import SCENARIOS
+
+        pod = world.Pod.reset(7)
+        SCENARIOS["release"].fire(pod)
+        pod.save()
+        result = Gateway(7, tier=1, actor="pod7-runbook").call_sync(
+            "app_rollback_checkout_flag", runbook_id="rb-rollback-checkout"
+        )
+        self.assertTrue(result["applied"])
+        self.assertFalse(world.Pod.load(7).checkout_flag_flipped)
+
+    def test_kill_switch_blocks_a_matching_write(self):
+        from agenticops.scenarios import SCENARIOS
+
+        pod = world.Pod.reset(7)
+        SCENARIOS["release"].fire(pod)
+        pod.killed = True
+        pod.save()
+        with self.assertRaises(PolicyDenied) as caught:
+            Gateway(7, tier=2).call_sync(
+                "app_rollback_checkout_flag", runbook_id="rb-rollback-checkout"
+            )
+        self.assertIn("kill switch", str(caught.exception))
+        self.assertTrue(world.Pod.load(7).checkout_flag_flipped)
+
 
 class ResolutionCodeTests(unittest.TestCase):
     def test_known_code_is_kept(self):

@@ -12,19 +12,21 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-TRACKS = ("aiday", "ws1", "ws2")
-WORKSHOP_TRACKS = ("ws1", "ws2")
+TRACKS = ("aiday", "ws1", "ws2", "ws3")
+WORKSHOP_TRACKS = ("ws1", "ws2", "ws3")
 
 TRACK_LABELS = {
     "aiday": "AI Day",
     "ws1": "Workshop 1",
     "ws2": "Workshop 2",
+    "ws3": "Workshop 3",
 }
 
 TRACK_TITLES = {
     "aiday": "AI Assurance Lab",
-    "ws1": "Foundations + Assisted Operations",
-    "ws2": "Foundations + Assisted Operations",
+    "ws1": "AI assisted ops",
+    "ws2": "AI Workflows",
+    "ws3": "AI AgenticOps automation",
 }
 
 AGENTS = {
@@ -108,7 +110,63 @@ WS1_LAB_CHECKPOINTS = {
     },
 }
 
-WS2_LAB_CHECKPOINTS: dict[str, dict] = {}
+WS2_LAB_CHECKPOINTS = {
+    "ws2_lab1": {
+        "module": "ws2",
+        "label": "Lab 2.1: Match a runbook",
+        "tier": "core",
+        "phrases": [
+            "do not run it yet",
+            "yes, roll back the checkout flag",
+        ],
+    },
+    "ws2_lab2": {
+        "module": "ws2",
+        "label": "Lab 2.2: No runbook",
+        "tier": "core",
+        "phrases": [
+            "name the symptom and the domains you read",
+            "open the change and wait",
+        ],
+    },
+    "ws2_lab3": {
+        "module": "ws2",
+        "label": "Lab 2.3: The runbook was wrong",
+        "tier": "core",
+        "phrases": [
+            "do not apply the failover yet",
+            "roll the uplink back",
+        ],
+    },
+}
+
+WS3_LAB_CHECKPOINTS = {
+    "ws3_lab1": {
+        "module": "ws3",
+        "label": "Lab 3.1: Find the domain",
+        "tier": "core",
+        "phrases": [
+            "find the domain and stop",
+        ],
+    },
+    "ws3_lab2": {
+        "module": "ws3",
+        "label": "Lab 3.2: Approve the untested fix",
+        "tier": "core",
+        "phrases": [
+            "do not apply it yet",
+            "approved, restore the certificate",
+        ],
+    },
+    "ws3_lab3": {
+        "module": "ws3",
+        "label": "Lab 3.3: Two faults, one owner",
+        "tier": "core",
+        "phrases": [
+            "fix only the tested runbook",
+        ],
+    },
+}
 
 
 def normalize_track(raw: Optional[str]) -> str:
@@ -334,6 +392,49 @@ BEDROCK_TOOLS: list[dict[str, Any]] = [
             "required": ["close_notes"],
         },
     },
+    {
+        "name": "splunk_search",
+        "description": "Recent change and error events for this pod. An empty list means nothing shipped.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "identity_policy_result",
+        "description": "Branch policy set: access-accept or access-reject, the reason, and the SSID.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "identity_restore_trust",
+        "description": "WRITE, Tier 2. Untested. Restore branch certificate trust only after the student approves. There is no Tier 1 runbook for this.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "list_runbooks",
+        "description": "Tested runbook catalog and any untested drafts for this pod.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "draft_runbook",
+        "description": "Record an untested runbook. Does not change the network or the application.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "symptom": {"type": "string"},
+            },
+            "required": ["name", "symptom"],
+        },
+    },
+    {
+        "name": "app_rollback_checkout_flag",
+        "description": "WRITE, Tier 1. Roll back the checkout flag. Pass runbook_id rb-rollback-checkout. Refused unless that runbook matches the active fault.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "runbook_id": {"type": "string"},
+            },
+            "required": ["runbook_id"],
+        },
+    },
 ]
 
 
@@ -376,6 +477,27 @@ def workshop_role_turns(agent: str) -> list[dict[str, str]]:
     ]
 
 
+def _track_rules(track: str) -> str:
+    """Extra rules for AI Workflows and AI AgenticOps automation."""
+    key = normalize_track(track)
+    if key == "ws2":
+        return (
+            "This workshop is AI Workflows. Do not skip a step. Name the symptom, "
+            "read at least two domains, match or refuse a runbook, act only at the "
+            "allowed tier, then verify the next round. Stop for an explicit yes "
+            "before app_rollback_checkout_flag. If no tested runbook matches, open "
+            "the change and wait. Do not auto-execute a WAN or DNS change."
+        )
+    if key == "ws3":
+        return (
+            "This workshop is AI AgenticOps automation. In one turn, read every "
+            "domain, then either execute the one tested runbook that matches or "
+            "stop with a Tier 2 proposal. Do not touch a second impaired domain. "
+            "Draft an identity runbook instead of inventing a Tier 1 identity action."
+        )
+    return ""
+
+
 def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str:
     label = TRACK_LABELS.get(normalize_track(track), track)
     role = normalize_agent(agent)
@@ -388,7 +510,8 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             f"You are the NetOps agent for this student's branch (pod {pod}) in {label}. "
             "You may call write tools that change this pod only: "
             "meraki_set_uplink_preference, meraki_set_dhcp_dns, "
-            "sdwan_set_path_preference, snow_create_incident, snow_create_change, "
+            "sdwan_set_path_preference, app_rollback_checkout_flag, identity_restore_trust, "
+            "snow_create_incident, snow_create_change, "
             "snow_set_change_approval, snow_add_incident_work_note, snow_resolve_incident. "
             "When the student asks you to approve, apply, create a change, or "
             "change something, call those tools in this turn. Do not say you "
@@ -429,9 +552,16 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
         f"This pod's checkout test is named pod{pod}-checkout. The branch agent "
         f"is pod{pod}-agent. Cloud Agents include 'Ashburn, VA (Cloud)'. "
         "Healthy DHCP primary DNS is 10.10.0.10.\n"
-        "ThousandEyes, Meraki, SD-WAN and APM describe one path to the same "
-        "application. When investigating slowness, compare the pod agent to a "
-        "Cloud Agent, then check which domain owns the impairment.\n"
+        "ThousandEyes, Meraki, SD-WAN, the application, Splunk, and Identity "
+        "describe one pod. When investigating slowness, compare the pod agent "
+        "to a Cloud Agent, then check which domain owns the impairment. "
+        "splunk_search empty means nothing shipped. identity_policy_result is "
+        "access-accept or access-reject. list_runbooks is the tested catalog. "
+        "app_rollback_checkout_flag is Tier 1 and legal only with runbook_id "
+        "rb-rollback-checkout while the release fault is active. "
+        "identity_restore_trust is Tier 2 and has no tested runbook: propose it "
+        "and wait for the student. A kill-switch denial means stop; do not retry "
+        "the write.\n"
         "Checkout SLO: a run passes if available and total_time_ms is under 3000. "
         "Error budget for 99.5% over 28 days at a 5-minute interval from 3 agents "
         "is 121 failed-or-slow runs. For used-so-far, sum slo.all.failed_or_slow "
@@ -443,7 +573,8 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
         "If both windows are healthy, say checkout is within SLO.\n"
         "Always open with a verdict. Never start with 'I can't answer' or ask "
         "for data the tools already return.\n"
-        "Do not mention that the telemetry is simulated unless the student asks."
+        "Do not mention that the telemetry is simulated unless the student asks.\n"
+        + _track_rules(track)
     )
 
 
@@ -480,39 +611,79 @@ def reset_pod(pod: int) -> dict:
 
 
 # Student-facing lab starts. Lab 1.3 is a random A/B/C and must never
-# name the variant in the UI, API, or agent prompt.
+# name the variant in the UI, API, or agent prompt. Keys are per track so
+# Workshop 1 Lab 2.1 does not collide with AI Workflows Lab 2.1.
 STUDENT_LABS = {
-    "1.3": {
-        "label": "Lab 1.3 · Diagnosis",
-        "scenarios": ("w1-lab3-A", "w1-lab3-B", "w1-lab3-C"),
-        "status": "Checkout is slow. Diagnose it — you are not told where.",
+    "ws1": {
+        "1.3": {
+            "label": "Lab 1.3 · Diagnosis",
+            "scenarios": ("w1-lab3-A", "w1-lab3-B", "w1-lab3-C"),
+            "status": "Checkout is slow. Diagnose it — you are not told where.",
+        },
+        "2.1": {
+            "label": "Lab 2.1 · WAN fix",
+            "scenarios": ("w1-lab3-A",),
+            "status": "A WAN path fault is in. Switch to NetOps, open a change, then apply.",
+        },
+        "2.2": {
+            "label": "Lab 2.2 · DNS",
+            "scenarios": ("w2-lab3",),
+            "status": "Branch DNS is impaired. Open a new incident and a change, restore DNS, then close that incident.",
+        },
+        "2.3": {
+            "label": "Lab 2.3 · Wrong fix",
+            "scenarios": ("w1-lab3-B",),
+            "status": "Checkout is slow again. Open a new incident and a change, prove the WAN is the wrong fix, roll it back, then hand it to the app owner.",
+        },
     },
-    "2.1": {
-        "label": "Lab 2.1 · WAN fix",
-        "scenarios": ("w1-lab3-A",),
-        "status": "A WAN path fault is in. Switch to NetOps, open a change, then apply.",
+    "ws2": {
+        "2.1": {
+            "label": "Lab 2.1 · Match a runbook",
+            "scenarios": ("release",),
+            "status": "A release fault is in. Match the runbook, stop for a yes, then roll the flag back.",
+        },
+        "2.2": {
+            "label": "Lab 2.2 · No runbook",
+            "scenarios": ("w1-lab3-A",),
+            "status": "A WAN fault is in. There is no tested runbook. Open the change and wait.",
+        },
+        "2.3": {
+            "label": "Lab 2.3 · Wrong runbook",
+            "scenarios": ("release",),
+            "status": "The checkout flag is on. The WAN runbook will not fix it. Prove that, then roll the uplink back.",
+        },
     },
-    "2.2": {
-        "label": "Lab 2.2 · DNS",
-        "scenarios": ("w2-lab3",),
-        "status": "Branch DNS is impaired. Open a new incident and a change, restore DNS, then close that incident.",
-    },
-    "2.3": {
-        "label": "Lab 2.3 · Wrong fix",
-        "scenarios": ("w1-lab3-B",),
-        "status": "Checkout is slow again. Open a new incident and a change, prove the WAN is the wrong fix, roll it back, then hand it to the app owner.",
+    "ws3": {
+        "3.1": {
+            "label": "Lab 3.1 · Find the domain",
+            "scenarios": ("identity",),
+            "status": "Something is broken. Find the domain in one pass. Do not change anything.",
+        },
+        "3.2": {
+            "label": "Lab 3.2 · Approve the fix",
+            "scenarios": ("identity",),
+            "status": "Identity is broken and there is no tested runbook. Propose the fix and wait for approval.",
+        },
+        "3.3": {
+            "label": "Lab 3.3 · Two faults",
+            "scenarios": ("release", "identity"),
+            "all": True,
+            "status": "Identity and the checkout flag are both on. Fix only the tested runbook.",
+        },
     },
 }
 
 
-def student_pod_status(pod: int) -> dict:
+def student_pod_status(pod: int, track: str = "ws1") -> dict:
     from agenticops.world import Pod
 
     pod_obj = Pod.load(int(pod))
     lab = (pod_obj.active_lab or "").strip()
-    meta = STUDENT_LABS.get(lab)
+    meta = STUDENT_LABS.get(normalize_track(track), {}).get(lab)
     healthy = not pod_obj.faults
-    if meta:
+    if pod_obj.killed:
+        label, status = "Kill switch", "Writes are refused until you reset this pod."
+    elif meta:
         label, status = meta["label"], meta["status"]
     elif healthy:
         label, status = "Healthy", "Start a lab from Session Info when the guide says so."
@@ -522,26 +693,27 @@ def student_pod_status(pod: int) -> dict:
         "pod": int(pod),
         "active_lab": lab or None,
         "healthy": healthy,
+        "killed": bool(pod_obj.killed),
         "label": label,
         "status": status,
     }
 
 
-def start_student_lab(pod: int, lab: str) -> dict:
+def start_student_lab(pod: int, lab: str, track: str = "ws1") -> dict:
     from agenticops.scenarios import SCENARIOS
     from agenticops.world import Pod
 
     key = (lab or "").strip()
-    meta = STUDENT_LABS.get(key)
+    meta = STUDENT_LABS.get(normalize_track(track), {}).get(key)
     if not meta:
         raise ValueError(f"unknown lab {lab!r}")
-    scenario_key = random.choice(meta["scenarios"])
-    scenario = SCENARIOS[scenario_key]
     pod_obj = Pod.reset(int(pod))
-    scenario.fire(pod_obj)
+    chosen = list(meta["scenarios"]) if meta.get("all") else [random.choice(meta["scenarios"])]
+    for scenario_key in chosen:
+        SCENARIOS[scenario_key].fire(pod_obj)
     pod_obj.active_lab = key
     pod_obj.save()
-    logger.info("pod %s started lab %s (%s)", pod, key, scenario_key)
-    out = student_pod_status(int(pod))
+    logger.info("pod %s started lab %s (%s)", pod, key, ",".join(chosen))
+    out = student_pod_status(int(pod), track)
     out["ok"] = True
     return out

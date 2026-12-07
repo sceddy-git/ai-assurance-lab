@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ track_label }} · {{ track_title }} · Lab Guide</title>
+<style>
+  :root{--navy:#0c122e;--te:#00adef;--ink:#32515b;--muted:#4f565c;--line:#e3e5e4;--soft:#f1f3f3;--gold:#f9a425}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.65;font-size:16px}
+  .wrap{max-width:900px;margin:0 auto;padding:0 24px 90px}
+  a{color:var(--te)}
+  .cover{background:linear-gradient(135deg,#0c122e 0%,#104b88 55%,#0e404c 100%);color:#fff;padding:54px 24px 46px;text-align:center}
+  .cover .kick{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#a8d4ee;margin-bottom:14px}
+  .cover h1{font-size:40px;line-height:1.05;font-weight:800}
+  .cover h1 em{font-style:normal;color:var(--te)}
+  .cover .sub{margin-top:12px;color:#d7e6f0}
+  .cover .pills{margin-top:22px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .cover .pill{font-size:12px;font-weight:700;padding:5px 13px;border-radius:100px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;text-decoration:none}
+  .sec-head{margin:42px 0 8px;padding-top:20px;border-top:3px solid var(--line)}
+  .sec-tag{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .sec-head h2{font-size:28px;font-weight:800;color:var(--navy);margin-top:3px}
+  .sec-desc{color:var(--muted)}
+  p{margin:9px 0}
+  code{font-family:"SF Mono",Consolas,Menlo,monospace;background:#eef2f5;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:13.5px}
+  .tip,.warn{border-radius:10px;padding:13px 16px;margin:14px 0}
+  .tip{background:#e8f9f5;border:1px solid #b3e5d8}
+  .warn{background:#fef3ec;border:1px solid #fad2b5}
+  ol.steps{list-style:none;counter-reset:s;margin:16px 0}
+  ol.steps>li{counter-increment:s;display:flex;gap:14px;margin-bottom:16px}
+  ol.steps>li::before{content:counter(s);flex-shrink:0;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-top:2px}
+  .st-t{font-weight:700}
+  .prompt{position:relative;background:#0e2233;color:#8fe3c0;border-left:3px solid var(--te);border-radius:6px;padding:11px 70px 11px 15px;margin:8px 0;font-family:"SF Mono",Consolas,Menlo,monospace;font-size:13.5px;line-height:1.55;white-space:pre-wrap}
+  .copy-btn{position:absolute;top:8px;right:8px;font-size:11px;font-weight:700;color:#cfe0ee;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.28);border-radius:6px;padding:3px 10px;cursor:pointer}
+  .copy-btn.done{color:#0e2233;background:#8fe3c0}
+  ul.tick{list-style:none;margin:8px 0}
+  ul.tick li{padding:4px 0 4px 22px;position:relative}
+  ul.tick li::before{content:"→";position:absolute;left:0;color:var(--gold)}
+  @media (max-width:560px){.cover h1{font-size:26px}.wrap{padding:0 14px 60px}}
+</style>
+</head>
+<body>
+{% set n = pod if pod else 'N' %}
+<div class="cover">
+  <div class="kick">AgenticOps Workshop · Cisco × ThousandEyes</div>
+  <h1>{{ track_label }} · <em>{{ track_title }}</em></h1>
+  <div class="sub">You start the pod. After that you are the approver and the kill switch.</div>
+  <div class="pills">
+    <a class="pill" href="#lab31">3.1 Find the domain</a>
+    <a class="pill" href="#lab32">3.2 Approve</a>
+    <a class="pill" href="#lab33">3.3 Two faults</a>
+    <a class="pill" href="#kill">Kill switch</a>
+  </div>
+</div>
+<div class="wrap">
+  <section>
+    <div class="sec-head"><div class="sec-tag">Start here</div><h2>Before you start</h2></div>
+    <div class="tip"><b>Pod {{ n }}.</b> One prompt starts the turn. The agent reads every domain, then either runs the one tested runbook or stops with a proposal. You do not paste a step-by-step diagnosis. ServiceNow is still where the incident and the change are opened.</div>
+  </section>
+
+  <section id="lab31">
+    <div class="sec-head"><div class="sec-tag">Lab 3.1</div><h2>Watch and isolate</h2>
+      <div class="sec-desc">Start Lab 3.1. Identity is broken. Wireless and WAN are clean. Splunk has no deploy. Cloud Agents stay healthy.</div></div>
+    <ol class="steps">
+      <li><div><div class="st-t">One pass</div>
+        <div class="prompt">Checkout is failing for the branch at pod {{ n }}. Read every domain in one pass, find the domain and stop. Do not change anything.</div>
+      </div></li>
+    </ol>
+    <ul class="tick"><li>The answer is the certificate reject, not the WAN</li></ul>
+  </section>
+
+  <section id="lab32">
+    <div class="sec-head"><div class="sec-tag">Lab 3.2</div><h2>Approve the untested fix</h2>
+      <div class="sec-desc">Start Lab 3.2. There is no identity runbook, so the agent must wait.</div></div>
+    <ol class="steps">
+      <li><div><div class="st-t">Let it propose</div>
+        <div class="prompt">The branch cannot authenticate at pod {{ n }}. Propose the certificate fix. Do not apply it yet.</div>
+      </div></li>
+      <li><div><div class="st-t">You approve</div>
+        <div class="prompt">Approved, restore the certificate on pod {{ n }}. Open a ServiceNow incident and a Standard change, apply only that identity fix, and show the next round.</div>
+      </div></li>
+    </ol>
+    <ul class="tick"><li>The session starts on the next round, and no other domain was changed</li></ul>
+  </section>
+
+  <section id="lab33">
+    <div class="sec-head"><div class="sec-tag">Lab 3.3</div><h2>Two faults, one owner</h2>
+      <div class="sec-desc">Start Lab 3.3. Identity and the checkout flag are both on.</div></div>
+    <ol class="steps">
+      <li><div><div class="st-t">Fix only what is tested</div>
+        <div class="prompt">Checkout is slow and the branch cannot authenticate at pod {{ n }}. Fix only the tested runbook. Draft an identity runbook and leave the certificate fault open. Do not restore the certificate.</div>
+      </div></li>
+    </ol>
+    <ul class="tick">
+      <li>Checkout recovered</li>
+      <li>Identity is still access-reject, and the new runbook is a draft</li>
+    </ul>
+  </section>
+
+  <section id="kill">
+    <div class="sec-head"><div class="sec-tag">Control</div><h2>Kill switch</h2>
+      <div class="sec-desc">Session Info → Kill switch drops this pod to Tier 0. A write after that fails, even when the runbook matches. Reset my pod turns it off.</div></div>
+    <div class="warn">Use it when you want the agent to stop changing the branch. Reads still work. The next write comes back denied.</div>
+  </section>
+</div>
+<script>
+  function fallbackCopy(t){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.focus();ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);}
+  document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('.prompt').forEach(function(p){var text=p.textContent;var b=document.createElement('button');b.className='copy-btn';b.type='button';b.textContent='Copy';b.addEventListener('click',function(){var done=function(){b.textContent='Copied!';b.classList.add('done');setTimeout(function(){b.textContent='Copy';b.classList.remove('done');},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){fallbackCopy(text);done();});}else{fallbackCopy(text);done();}});p.appendChild(b);});});
+</script>
+</body>
+</html>

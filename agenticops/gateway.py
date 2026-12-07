@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import mocks, servicenow
-from .world import STATE_DIR
+from .world import STATE_DIR, Pod, runbook_denial
 
 AUDIT_LOG = STATE_DIR / "audit.jsonl"
 _POD_RE = re.compile(r"(\d+)")
@@ -47,6 +47,9 @@ DOMAINS: dict[str, Domain] = {
     "sdwan": Domain("sdwan", "site_id", "site-pod{n}"),
     "apm": Domain("apm", "namespace", "pod{n}"),
     "servicenow": Domain("servicenow", "pod", "pod{n}"),
+    "splunk": Domain("splunk", "index", "pod{n}"),
+    "identity": Domain("identity", "site_id", "site-pod{n}"),
+    "runbooks": Domain("runbooks", "pod_id", "pod{n}"),
 }
 
 TOOL_ROUTES: dict[str, str] = {
@@ -74,6 +77,12 @@ TOOL_ROUTES: dict[str, str] = {
     "snow_set_change_approval": "servicenow",
     "snow_add_incident_work_note": "servicenow",
     "snow_resolve_incident": "servicenow",
+    "splunk_search": "splunk",
+    "identity_policy_result": "identity",
+    "identity_restore_trust": "identity",
+    "list_runbooks": "runbooks",
+    "draft_runbook": "runbooks",
+    "app_rollback_checkout_flag": "runbooks",
 }
 
 # Tier 0 is read-only except snow_create_incident (Lab 1.4).
@@ -85,6 +94,8 @@ TOOL_MIN_TIER: dict[str, int] = {
     "snow_set_change_approval": 2,
     "snow_add_incident_work_note": 2,
     "snow_resolve_incident": 2,
+    "identity_restore_trust": 2,
+    "app_rollback_checkout_flag": 1,
 }
 
 
@@ -117,6 +128,12 @@ TOOL_IMPL: dict[str, Any] = {
     "snow_set_change_approval": servicenow.snow_set_change_approval,
     "snow_add_incident_work_note": servicenow.snow_add_incident_work_note,
     "snow_resolve_incident": servicenow.snow_resolve_incident,
+    "splunk_search": mocks.splunk_search,
+    "identity_policy_result": mocks.identity_policy_result,
+    "identity_restore_trust": mocks.identity_restore_trust,
+    "list_runbooks": mocks.list_runbooks,
+    "draft_runbook": mocks.draft_runbook,
+    "app_rollback_checkout_flag": mocks.app_rollback_checkout_flag,
 }
 
 
@@ -174,10 +191,24 @@ class Gateway:
                 )
         args[domain.scope_param] = domain.scope_value.format(n=self.pod)
 
+        pod = Pod.load(self.pod)
+        effective = 0 if pod.killed else self.tier
         required = TOOL_MIN_TIER.get(tool, 0)
-        if required > self.tier:
-            self._audit(tool, "deny", f"tier {self.tier} below required {required}", args)
+        if required > effective:
+            reason = (
+                "kill switch holds this pod at Tier 0"
+                if pod.killed
+                else f"tier {self.tier} below required {required}"
+            )
+            self._audit(tool, "deny", reason, args)
+            if pod.killed:
+                raise PolicyDenied("kill switch holds this pod at Tier 0")
             raise PolicyDenied(f"{tool} needs Tier {required}; {self.actor} is at Tier {self.tier}")
+
+        denial = runbook_denial(pod, tool, str(args.get("runbook_id") or ""), effective)
+        if denial:
+            self._audit(tool, "deny", denial, args)
+            raise PolicyDenied(denial)
 
         return domain_name, args
 
