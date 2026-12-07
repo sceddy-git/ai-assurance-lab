@@ -103,6 +103,7 @@ except Exception:
     }
     AGENTS = {
         "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read + incident create"},
+        "tier1": {"tier": 1, "label": "Tier 1", "subtitle": "Tier 1 · tested runbook"},
         "netops": {"tier": 2, "label": "NetOps", "subtitle": "Tier 2 · writes in this pod"},
     }
     WS1_LAB_CHECKPOINTS = {}
@@ -1477,7 +1478,7 @@ def api_workshop_kill_switch():
 @app.route('/api/workshop/agent', methods=['POST'])
 @login_required
 def api_workshop_agent():
-    """Switch Observer (tier 0) vs NetOps (tier 2) for this browser session."""
+    """Switch Observer, Tier 1, or NetOps for this browser session."""
     track, _pod = _student_track_and_pod()
     if not is_workshop(track) or not _workshops_enabled():
         return jsonify({'error': 'Agent switch is only available in a workshop.'}), 403

@@ -1165,6 +1165,9 @@
                         <span>Agent</span>
                         <select id="agentSwitcher" class="track-switcher" aria-label="Workshop agent" onchange="switchWorkshopAgent(this.value)">
                             <option value="observer" {% if agent == 'observer' %}selected{% endif %}>Observer · Tier 0</option>
+                            {% if track in ('ws2', 'ws3') %}
+                            <option value="tier1" {% if agent == 'tier1' %}selected{% endif %}>Tier 1 · tested runbook</option>
+                            {% endif %}
                             <option value="netops" {% if agent == 'netops' %}selected{% endif %}>NetOps · Tier 2</option>
                         </select>
                     </label>

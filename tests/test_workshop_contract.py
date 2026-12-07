@@ -27,6 +27,20 @@ class GatewayPolicyTests(unittest.TestCase):
         world.STATE_DIR = self._old
         self.tmp.cleanup()
 
+    def test_tier1_can_run_the_matching_runbook_and_not_the_wan(self):
+        from agenticops.scenarios import SCENARIOS
+
+        pod = world.Pod.reset(7)
+        SCENARIOS["release"].fire(pod)
+        pod.save()
+        gateway = Gateway(7, tier=1, actor="pod7-tier1")
+        result = gateway.call_sync(
+            "app_rollback_checkout_flag", runbook_id="rb-rollback-checkout"
+        )
+        self.assertTrue(result["applied"])
+        with self.assertRaises(PolicyDenied):
+            gateway.call_sync("meraki_set_uplink_preference", preference="wan2")
+
     def test_observer_cannot_write(self):
         gateway = Gateway(7, tier=0, actor="pod7-observer")
         with self.assertRaises(PolicyDenied):

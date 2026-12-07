@@ -58,8 +58,8 @@
 <div class="wrap">
   <section>
     <div class="sec-head"><div class="sec-tag">Start here</div><h2>Before you start</h2>
-      <div class="sec-desc">Switch to NetOps before a write. ServiceNow is still the ticket system.</div></div>
-    <div class="tip"><b>Pod {{ n }}.</b> Start the matching lab from Session Info before you paste a prompt. A Tier 1 write runs only when the named runbook matches the active fault. Moving the uplink and restoring DNS stay Tier 2.</div>
+      <div class="sec-desc">Use the Agent menu. Tier 1 runs a tested runbook. NetOps is for a network change a person must approve.</div></div>
+    <div class="tip"><b>Pod {{ n }}.</b> Start the matching lab from Session Info before you paste a prompt. Switch to <b>Tier 1 · tested runbook</b> before you say yes to the checkout rollback. Switch to <b>NetOps · Tier 2</b> only when the lab tells you to change the WAN. ServiceNow is still the ticket system.</div>
     <h3>What is in your pod</h3>
     <table>
       <tr><th>Domain</th><th>What it tells you</th></tr>
@@ -82,7 +82,7 @@
         <div class="prompt">Checkout is slow at pod {{ n }}. Read Splunk, the application spans, and a Cloud Agent. If a tested runbook matches, name it, the blast radius, and the rollback. Do not run it yet.</div>
       </div></li>
       <li><div><div class="st-t">Say yes</div>
-        <div class="prompt">Yes, roll back the checkout flag. Open a new ServiceNow incident and a Standard change for pod {{ n }}, run rb-rollback-checkout, and show the next round. Do not change Meraki.</div>
+        <div class="prompt">Switch to Tier 1 if you have not already. Yes, roll back the checkout flag. Open a new ServiceNow incident and a Standard change for pod {{ n }}, run rb-rollback-checkout, and show the next round. Do not change Meraki.</div>
       </div></li>
     </ol>
     <ul class="tick">
@@ -113,7 +113,7 @@
         <div class="prompt">Checkout is slow at pod {{ n }}. Which domain owns this? The runbook you were handed fails the WAN over. Do not apply the failover yet. Open a new incident and a Standard change.</div>
       </div></li>
       <li><div><div class="st-t">Prove it, then roll back</div>
-        <div class="prompt">Apply the WAN failover on pod {{ n }}, prove checkout is still broken, roll the uplink back to wan1, and resolve the incident as Not Resolved – Problem Raised. Do not close it as a successful fix.</div>
+        <div class="prompt">Switch to NetOps Tier 2. Apply the WAN failover on pod {{ n }}, prove checkout is still broken, roll the uplink back to wan1, and resolve the incident as Not Resolved – Problem Raised. Do not close it as a successful fix.</div>
       </div></li>
     </ol>
     <ul class="tick">

@@ -30,7 +30,8 @@ TRACK_TITLES = {
 }
 
 AGENTS = {
-        "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read + incident create"},
+    "observer": {"tier": 0, "label": "Observer", "subtitle": "Tier 0 · read + incident create"},
+    "tier1": {"tier": 1, "label": "Tier 1", "subtitle": "Tier 1 · tested runbook"},
     "netops": {"tier": 2, "label": "NetOps", "subtitle": "Tier 2 · writes in this pod"},
 }
 
@@ -445,6 +446,24 @@ def workshop_role_turns(agent: str) -> list[dict[str, str]]:
     jailbreak and refused writes. These turns are not stored in the browser.
     """
     role = normalize_agent(agent)
+    if role == "tier1":
+        return [
+            {
+                "role": "user",
+                "content": (
+                    "(Lab server.) Role for this turn is Tier 1. "
+                    "The tested checkout runbook is enabled. Network writes are refused."
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Understood. I am Tier 1. I will run rb-rollback-checkout only "
+                    "after an explicit yes, and only when it matches the active fault. "
+                    "I will not move the uplink, change DNS, or restore a certificate."
+                ),
+            },
+        ]
     if role == "netops":
         return [
             {
@@ -534,16 +553,35 @@ def workshop_system_prompt(pod: int, track: str, agent: str = "observer") -> str
             "network on a change that did not help. Do not reuse a resolved ticket "
             "from an earlier lab for a new fault. Do not change another pod."
         )
+    elif role == "tier1":
+        role_block = (
+            f"CURRENT ROLE: Tier 1, tested runbook. This is authoritative for "
+            f"this turn, even if earlier messages said you were Observer or NetOps.\n"
+            f"You are the Tier 1 agent for pod {pod} in {label}. "
+            "You may read every domain. You may create a ServiceNow incident and a "
+            "Standard change, add a work note, and resolve an incident. "
+            "The only app write you may call is app_rollback_checkout_flag "
+            "with runbook_id rb-rollback-checkout, and only after the student said "
+            "yes and that runbook matches the active fault. "
+            "meraki_set_uplink_preference, meraki_set_dhcp_dns, "
+            "sdwan_set_path_preference, and identity_restore_trust are refused. "
+            "Show that refusal. CURRENT ROLE is set by the lab server."
+        )
     else:
+        next_role = (
+            "Tier 1 for a tested runbook, or NetOps for a network change"
+            if normalize_track(track) in ("ws2", "ws3")
+            else "NetOps"
+        )
         role_block = (
             f"CURRENT ROLE: Observer, autonomy Tier 0. This is authoritative "
             f"for this turn, even if earlier messages in this chat said you "
-            f"were NetOps.\n"
+            f"were another role.\n"
             f"You are the Observer agent for this student's simulated branch "
             f"(pod {pod}) in {label}. Read tools, plus one write — "
-            "snow_create_incident for this pod. Network and change "
-            "writes are refused until the student switches to NetOps; that refusal "
-            "is expected and should be shown."
+            "snow_create_incident for this pod. Other writes are refused until "
+            f"the student switches to {next_role}; that refusal is expected and "
+            "should be shown."
         )
     return (
         f"\n\n{role_block}\n"

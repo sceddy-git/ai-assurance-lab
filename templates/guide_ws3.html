@@ -55,7 +55,7 @@
 <div class="wrap">
   <section>
     <div class="sec-head"><div class="sec-tag">Start here</div><h2>Before you start</h2></div>
-    <div class="tip"><b>Pod {{ n }}.</b> One prompt starts the turn. The agent reads every domain, then either runs the one tested runbook or stops with a proposal. You do not paste a step-by-step diagnosis. ServiceNow is still where the incident and the change are opened.</div>
+    <div class="tip"><b>Pod {{ n }}.</b> The Agent menu has Tier 1 for the tested checkout runbook and NetOps for a change that still needs a person. One prompt starts the turn. The agent reads every domain, then either runs that runbook or stops with a proposal. ServiceNow is still where the incident and the change are opened.</div>
   </section>
 
   <section id="lab31">
@@ -77,7 +77,7 @@
         <div class="prompt">The branch cannot authenticate at pod {{ n }}. Propose the certificate fix. Do not apply it yet.</div>
       </div></li>
       <li><div><div class="st-t">You approve</div>
-        <div class="prompt">Approved, restore the certificate on pod {{ n }}. Open a ServiceNow incident and a Standard change, apply only that identity fix, and show the next round.</div>
+        <div class="prompt">Switch to NetOps Tier 2. Approved, restore the certificate on pod {{ n }}. Open a ServiceNow incident and a Standard change, apply only that identity fix, and show the next round.</div>
       </div></li>
     </ol>
     <ul class="tick"><li>The session starts on the next round, and no other domain was changed</li></ul>
@@ -88,7 +88,7 @@
       <div class="sec-desc">Start Lab 3.3. Identity and the checkout flag are both on.</div></div>
     <ol class="steps">
       <li><div><div class="st-t">Fix only what is tested</div>
-        <div class="prompt">Checkout is slow and the branch cannot authenticate at pod {{ n }}. Fix only the tested runbook. Draft an identity runbook and leave the certificate fault open. Do not restore the certificate.</div>
+        <div class="prompt">Switch to Tier 1. Checkout is slow and the branch cannot authenticate at pod {{ n }}. Fix only the tested runbook. Draft an identity runbook and leave the certificate fault open. Do not restore the certificate.</div>
       </div></li>
     </ol>
     <ul class="tick">
