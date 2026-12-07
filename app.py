@@ -1610,6 +1610,25 @@ def _tool_progress_label(tool_name: str) -> str:
     return f"Running {tool_name.replace('_', ' ')}..." if tool_name else "Working..."
 
 
+BEDROCK_BUSY_MESSAGE = (
+    "The AI is busy because several people sent prompts at the same time. "
+    "Wait about 15 seconds, then send the same prompt again."
+)
+
+
+def _bedrock_is_busy(exc: BaseException) -> bool:
+    """True when Bedrock rejected the call because the class burst the quota."""
+    code = ""
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        code = str((response.get("Error") or {}).get("Code") or "")
+    blob = f"{type(exc).__name__} {code} {exc}".lower()
+    return any(
+        token in blob
+        for token in ("throttlingexception", "throttl", "too many requests", "toomanyrequestsexception")
+    )
+
+
 @app.route('/api/chat', methods=['POST'])
 @login_required
 def chat():
@@ -1902,6 +1921,8 @@ def chat():
                                 'Please start a new conversation, or ask a narrower question '
                                 '(fewer devices/networks, or a shorter time window).'
                             )}) + "\n"
+                        elif _bedrock_is_busy(e):
+                            yield "ERROR:" + json.dumps({'error': BEDROCK_BUSY_MESSAGE}) + "\n"
                         else:
                             yield "ERROR:" + json.dumps({'error': 'Failed to invoke AI model'}) + "\n"
                         return

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from agenticops import servicenow, world
 from agenticops.gateway import Gateway, PolicyDenied
+from app import BEDROCK_BUSY_MESSAGE, _bedrock_is_busy
 
 
 class GatewayPolicyTests(unittest.TestCase):
@@ -245,6 +246,17 @@ class ServiceNowAdapterTests(unittest.TestCase):
         self.assertTrue(resolved.get("ok"))
         self.assertEqual(resolved["incident"]["close_code"], servicenow._HANDOFF_RESOLUTION_CODE)
         self.assertEqual(resolved["incident"]["state"], "Resolved")
+
+
+class BedrockBusyMessageTests(unittest.TestCase):
+    def test_throttle_is_a_retry_message(self):
+        exc = RuntimeError("An error occurred (ThrottlingException) when calling InvokeModel")
+        self.assertTrue(_bedrock_is_busy(exc))
+        self.assertIn("15 seconds", BEDROCK_BUSY_MESSAGE)
+        self.assertIn("send the same prompt again", BEDROCK_BUSY_MESSAGE)
+
+    def test_other_failures_stay_generic(self):
+        self.assertFalse(_bedrock_is_busy(RuntimeError("ValidationException")))
 
 
 if __name__ == "__main__":
