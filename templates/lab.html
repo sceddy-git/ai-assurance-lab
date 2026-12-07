@@ -140,6 +140,15 @@
             border-color: var(--accent);
         }
 
+        .role-note {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            max-width: 460px;
+            line-height: 1.45;
+            margin: 2px 0 0;
+        }
+
         .header-right {
             display: flex;
             align-items: center;
@@ -1171,6 +1180,13 @@
                             <option value="netops" {% if agent == 'netops' %}selected{% endif %}>NetOps · Tier 2</option>
                         </select>
                     </label>
+                    <p class="role-note">
+                        {% if track in ('ws2', 'ws3') %}
+                        Observer can read and open an incident. Tier 1 can also run the tested checkout runbook after you say yes. NetOps can also change the network, and only after you approve. A refused write means this role is not allowed to do that.
+                        {% else %}
+                        Observer can read and open an incident. NetOps can change this pod, and only after you approve.
+                        {% endif %}
+                    </p>
                     {% endif %}
                     {% if is_proctor %}
                     <label class="track-switcher-wrap">
@@ -1325,6 +1341,9 @@
                     <div class="info-section">
                         <div class="info-title">Agent</div>
                         <div class="info-value">{{ agent_label }} · {{ agent_subtitle }}</div>
+                        {% if track in ('ws2', 'ws3') %}
+                        <div class="info-value" style="margin-top:8px">Observer reads. Tier 1 runs the tested checkout runbook after you say yes. NetOps changes the network after you approve. Switching role starts a new chat.</div>
+                        {% endif %}
                     </div>
                     <div class="info-section">
                         <div class="info-title">ServiceNow</div>

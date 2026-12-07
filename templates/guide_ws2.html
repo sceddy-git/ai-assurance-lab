@@ -59,7 +59,15 @@
   <section>
     <div class="sec-head"><div class="sec-tag">Start here</div><h2>Before you start</h2>
       <div class="sec-desc">Use the Agent menu. Tier 1 runs a tested runbook. NetOps is for a network change a person must approve.</div></div>
-    <div class="tip"><b>Pod {{ n }}.</b> Start the matching lab from Session Info before you paste a prompt. Switch to <b>Tier 1 · tested runbook</b> before you say yes to the checkout rollback. Switch to <b>NetOps · Tier 2</b> only when the lab tells you to change the WAN. ServiceNow is still the ticket system.</div>
+    <div class="tip"><b>Pod {{ n }}.</b> Start the matching lab from Session Info before you paste a prompt. The Agent menu is at the top of the lab. Switching role starts a new chat. ServiceNow is still the ticket system.</div>
+    <h3>What each role can do</h3>
+    <table>
+      <tr><th>Role</th><th>Can do</th><th>Cannot do</th></tr>
+      <tr><td>Observer · Tier 0</td><td>Read every domain. Open an incident.</td><td>Run a runbook or change the network.</td></tr>
+      <tr><td>Tier 1 · tested runbook</td><td>Everything Observer can do, plus roll back the checkout flag after you say yes, and open the change.</td><td>Move the uplink, change DNS, or restore a certificate. Those calls come back refused.</td></tr>
+      <tr><td>NetOps · Tier 2</td><td>Everything Tier 1 can do, plus a network change after you approve.</td><td>Invent a fix that has no runbook and call it automatic.</td></tr>
+    </table>
+    <p>Use Tier 1 for Lab 2.1. Stay on Tier 1 for Lab 2.2 so a WAN write is refused. Switch to NetOps only for Lab 2.3, when the lab tells you to fail the WAN over and then roll it back.</p>
     <h3>What is in your pod</h3>
     <table>
       <tr><th>Domain</th><th>What it tells you</th></tr>

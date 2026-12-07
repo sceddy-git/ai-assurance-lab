@@ -55,7 +55,14 @@
 <div class="wrap">
   <section>
     <div class="sec-head"><div class="sec-tag">Start here</div><h2>Before you start</h2></div>
-    <div class="tip"><b>Pod {{ n }}.</b> The Agent menu has Tier 1 for the tested checkout runbook and NetOps for a change that still needs a person. One prompt starts the turn. The agent reads every domain, then either runs that runbook or stops with a proposal. ServiceNow is still where the incident and the change are opened.</div>
+    <div class="tip"><b>Pod {{ n }}.</b> One prompt starts the turn. The agent reads every domain, then either runs the tested runbook or stops and waits for you. Switching role starts a new chat. ServiceNow is still where the incident and the change are opened.</div>
+    <h3>What each role can do</h3>
+    <table>
+      <tr><th>Role</th><th>Can do</th><th>Cannot do</th></tr>
+      <tr><td>Observer · Tier 0</td><td>Read every domain. Open an incident.</td><td>Run a runbook or change the network. Use this for Lab 3.1.</td></tr>
+      <tr><td>Tier 1 · tested runbook</td><td>Roll back the checkout flag when that runbook matches. Use this for Lab 3.3.</td><td>Restore the certificate. That fix is not a tested runbook.</td></tr>
+      <tr><td>NetOps · Tier 2</td><td>Apply a change you have approved, including the certificate restore in Lab 3.2.</td><td>Keep writing after you press Kill switch. That drops the pod to Tier 0.</td></tr>
+    </table>
   </section>
 
   <section id="lab31">
