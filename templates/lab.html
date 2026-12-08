@@ -132,7 +132,14 @@
             border-radius: 8px;
             padding: 6px 10px;
             cursor: pointer;
-            max-width: 280px;
+            min-width: 11rem;
+        }
+
+        .header-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px 16px;
         }
 
         .track-switcher:focus {
@@ -1167,8 +1174,10 @@
                     <h1>{{ track_label }} · {{ track_title }}</h1>
                     <div class="header-sub">{% if pod %}Pod {{ pod }} · {% endif %}{{ agent_label }} · {{ agent_subtitle }}</div>
                     {% else %}
-                    <h1>🤖 AI Assurance Lab Chat</h1>
+                    <h1>🤖 AI Assurance Lab</h1>
+                    <div class="header-sub">AI Day</div>
                     {% endif %}
+                    <div class="header-controls">
                     {% if is_workshop %}
                     <label class="track-switcher-wrap">
                         <span>Agent</span>
@@ -1180,25 +1189,19 @@
                             <option value="netops" {% if agent == 'netops' %}selected{% endif %}>NetOps · Tier 2</option>
                         </select>
                     </label>
-                    <p class="role-note">
-                        {% if track in ('ws2', 'ws3') %}
-                        Observer can read and open an incident. Tier 1 can also run the tested checkout runbook after you say yes. NetOps can also change the network, and only after you approve. A refused write means this role is not allowed to do that.
-                        {% else %}
-                        Observer can read and open an incident. NetOps can change this pod, and only after you approve.
-                        {% endif %}
-                    </p>
                     {% endif %}
                     {% if is_proctor %}
                     <label class="track-switcher-wrap">
                         <span>View as</span>
                         <select id="trackSwitcher" class="track-switcher" aria-label="Preview track" onchange="switchProctorTrack(this.value)">
                             <option value="aiday" {% if track == 'aiday' %}selected{% endif %}>AI Day</option>
-                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1 · AI assisted ops</option>
-                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2 · AI Workflows</option>
-                            <option value="ws3" {% if track == 'ws3' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 3 · AI AgenticOps automation</option>
+                            <option value="ws1" {% if track == 'ws1' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 1</option>
+                            <option value="ws2" {% if track == 'ws2' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 2</option>
+                            <option value="ws3" {% if track == 'ws3' %}selected{% endif %} {% if not workshops_enabled %}disabled{% endif %}>Workshop 3</option>
                         </select>
                     </label>
                     {% endif %}
+                    </div>
                 </div>
                 <div class="header-right">
                     <div class="service-status">
