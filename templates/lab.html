@@ -439,13 +439,14 @@
 
         @media (max-width: 1300px) {
             .guide-sidebar {
-                width: clamp(280px, 60vw, 420px);
+                width: clamp(260px, 34vw, 380px);
             }
         }
 
         /* Chat Area */
         .chat-area {
-            flex: 1;
+            flex: 1 1 auto;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             background: var(--bg-page);
@@ -935,17 +936,18 @@
         /* Sidebar (Session Info) — collapsible */
         .sidebar {
             width: 280px;
+            flex: 0 0 280px;
             background: var(--bg-panel);
             border-left: 1px solid var(--border-subtle);
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            flex-shrink: 0;
-            transition: width 0.15s ease;
+            transition: flex-basis 0.15s ease, width 0.15s ease;
         }
 
         .main.info-collapsed .sidebar {
             width: 0;
+            flex-basis: 0;
             min-width: 0;
             border-left: none;
         }
@@ -1768,7 +1770,8 @@
         const GUIDE_MIN_WIDTH = 260;
 
         function guideMaxWidth() {
-            return window.innerWidth * 0.6;
+            // Leave room for the chat column and the Session Info panel.
+            return Math.max(GUIDE_MIN_WIDTH, window.innerWidth - 280 - 320);
         }
 
         // Restore a previously dragged width, if any (clamped in case the
@@ -1828,12 +1831,14 @@
             if (event) event.preventDefault();
             const mainArea = document.getElementById('mainArea');
             const isCollapsed = mainArea.classList.toggle('info-collapsed');
-            localStorage.setItem('sessionInfoCollapsed', isCollapsed ? '1' : '0');
+            localStorage.setItem('sessionInfoOpen', isCollapsed ? '0' : '1');
         }
 
-        // Restore session-info visibility from a previous session.
+        // Session Info stays open unless it was closed from this control.
+        // The old key hid the panel and never got cleared, so the window
+        // looked missing after the header changed.
         (function restoreInfoSidebarState() {
-            if (localStorage.getItem('sessionInfoCollapsed') === '1') {
+            if (localStorage.getItem('sessionInfoOpen') === '0') {
                 document.getElementById('mainArea').classList.add('info-collapsed');
             }
         })();
