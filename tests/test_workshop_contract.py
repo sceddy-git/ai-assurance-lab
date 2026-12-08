@@ -14,7 +14,11 @@ from unittest.mock import patch
 
 from agenticops import servicenow, world
 from agenticops.gateway import Gateway, PolicyDenied
-from app import BEDROCK_BUSY_MESSAGE, _bedrock_is_busy
+from app import (
+    BEDROCK_BUSY_MESSAGE,
+    _bedrock_is_busy,
+    canonical_survey_location,
+)
 
 
 class GatewayPolicyTests(unittest.TestCase):
@@ -260,6 +264,19 @@ class ServiceNowAdapterTests(unittest.TestCase):
         self.assertTrue(resolved.get("ok"))
         self.assertEqual(resolved["incident"]["close_code"], servicenow._HANDOFF_RESOLUTION_CODE)
         self.assertEqual(resolved["incident"]["state"], "Resolved")
+
+
+class SurveyLocationAliasTests(unittest.TestCase):
+    def test_live_class_names_map_to_sharepoint_choices(self):
+        self.assertEqual(canonical_survey_location("Mexico City"), "Mexico")
+        self.assertEqual(canonical_survey_location("Washington DC"), "Washington, DC")
+        self.assertEqual(canonical_survey_location("Ft. Lauderdale"), "Florida")
+        self.assertEqual(canonical_survey_location("Mexico"), "Mexico")
+
+    def test_unknown_city_is_not_offered(self):
+        self.assertIsNone(canonical_survey_location("Guadalajara MX"))
+        self.assertIsNone(canonical_survey_location(""))
+        self.assertIsNone(canonical_survey_location(None))
 
 
 class BedrockBusyMessageTests(unittest.TestCase):

@@ -3147,6 +3147,7 @@ def admin_classes():
         te_admin_configured=thousandeyes_admin.is_org_token(_get_te_admin_token()),
         te_admin_org_name=thousandeyes_admin.REQUIRED_ORG_NAME,
         workshops_enabled=_workshops_enabled(),
+        survey_event_locations=SHAREPOINT_SURVEY_EVENTS,
     )
 
 
@@ -3437,33 +3438,84 @@ def _join_rate_limited(ip: str) -> bool:
     return len(attempts) > _JOIN_RATE_LIMIT
 
 
+# SharePoint lists "AI Day pre event survey" and "AI Day Post event survey"
+# store Question 1 in field_3 as a closed choice. A live class location that
+# is not in this set (for example "Mexico City") makes Power Automate return
+# HTTP 400 and the student sees "We could not send your response."
+SHAREPOINT_SURVEY_EVENTS = (
+    "Argentina",
+    "Bangalore",
+    "Brazil",
+    "Brisbane",
+    "Chile",
+    "Delhi",
+    "Florida",
+    "Kansas City",
+    "London",
+    "Melbourne",
+    "Mexico",
+    "Mumbai",
+    "Paris",
+    "Sydney",
+    "Washington, DC",
+)
+SURVEY_LOCATION_ALIASES = {
+    "Mexico City": "Mexico",
+    "Ft. Lauderdale": "Florida",
+    "South Florida": "Florida",
+    "Washington DC": "Washington, DC",
+}
+
+
+def canonical_survey_location(location):
+    """Map a class location to a SharePoint event choice, or None if it
+    cannot be submitted without a 400."""
+    loc = (location or "").strip()
+    if not loc:
+        return None
+    mapped = SURVEY_LOCATION_ALIASES.get(loc, loc)
+    if mapped in SHAREPOINT_SURVEY_EVENTS:
+        return mapped
+    return None
+
+
 @app.route('/api/survey/locations', methods=['GET'])
 def api_survey_locations():
     """
-    Public, read-only, unauthenticated: the distinct event locations known
-    to the platform (from AIAssuranceLab-Classes), for the pre/post-event
-    survey's Question 1 dropdown to sync against instead of a hand-edited
-    hardcoded list (added 2026-11-11 - see survey-forms/README.md in the
-    repo for the full picture, including why this REPLACES rather than
-    merges with the survey's own fallback list, and the implication that a
-    cohort run via CSV bulk-upload only - with no /admin/classes entry -
-    won't appear here until a proctor also creates a Class entry for it).
+    Public, read-only, unauthenticated: event names the survey can submit
+    without SharePoint rejecting the choice. Live class locations are mapped
+    through SURVEY_LOCATION_ALIASES onto SHAREPOINT_SURVEY_EVENTS; names that
+    still do not match (for example a new city not yet added as a SharePoint
+    choice) are dropped so the form cannot 400.
 
-    Only the `location` field is returned - nothing else from the Classes
-    table (no join_token, no internal ids) is exposed by this public route.
-    No rate limiting: this is a cheap DynamoDB scan on a tiny table (dozens
-    of rows), served to a page that's visited at most a few thousand times
-    total across the whole roadshow, nowhere near worth the complexity of
-    rate limiting like /api/join has for its write path.
+    Only the `location` field is read from Classes - nothing else (no
+    join_token, no internal ids) is exposed. No rate limiting: cheap scan
+    of a tiny table, served to a page visited a few thousand times across
+    the whole roadshow.
     """
     try:
         classes = list_classes()
-        locations = sorted({
+        raw = {
             (c.get('location') or '').strip()
             for c in classes
             if (c.get('location') or '').strip()
+        }
+        locations = sorted({
+            mapped for loc in raw
+            if (mapped := canonical_survey_location(loc))
         })
-        return jsonify({'status': 'success', 'locations': locations})
+        dropped = sorted(loc for loc in raw if canonical_survey_location(loc) is None)
+        if dropped:
+            logger.warning(
+                "Survey locations dropped; add a SharePoint event choice "
+                "and a SURVEY_LOCATION_ALIASES entry: %s",
+                dropped,
+            )
+        return jsonify({
+            'status': 'success',
+            'locations': locations,
+            'dropped': dropped,
+        })
     except Exception as e:
         logger.error(f"Error listing survey locations: {e}")
         # Best-effort - the survey page falls back to its own hardcoded

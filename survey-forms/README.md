@@ -1,29 +1,17 @@
 # Pre/Post-Event Survey Forms
 
-Version-controlled backup of the two standalone survey pages students use at
-the end (and start) of an AI & MCP Day event. **These are reference copies for
-safety/history only — editing them here does NOT change the live site.**
+The two standalone survey pages students use at the start and end of an
+AI & MCP Day event.
 
 ## Where these actually live and run
 
 - **Live URLs:** `https://ai.thousandeyeschannel.com/survey/pre` and `/survey/post`
-- **Real files:** `/var/www/html/survey/pre.html` and `post.html` **on the EC2
-  instance** (`i-02a82951f964e8576`), served directly by an nginx `alias` -
-  this is a *separate* static-file location block, entirely outside the Flask
-  app (`app.py` has no `/survey` route at all).
-- **Not part of `deploy.sh` / git-pull.** The main app deploys via
-  `git pull && systemctl restart flask-app` on every instance in the ASG (see
-  `TECHNICAL_REFERENCE.md`). These two files are **not** touched by that flow
-  at all - they were placed on the instance by hand and nginx just serves
-  them as static content. A `git push` to `main` alone does **nothing** to
-  these pages.
-
-This mirrors the `thread_watchdog.sh` situation documented in
-`TECHNICAL_REFERENCE.md` - infra/content that lives only on the instance,
-invisible to normal deploys - except these files previously had **no backup
-anywhere**, not even on the instance filesystem's own history. Pulled into
-git here on 2026-11-11 for exactly that reason, confirmed byte-for-byte
-identical to the live files via `md5sum` at the time of import.
+- **Real files:** `/var/www/html/survey/pre.html` and `post.html` on the EC2
+  instance, served by an nginx `alias` outside Flask (`app.py` has no
+  `/survey` route).
+- **`deploy.sh` copies these files** after `git pull`, so a change in
+  `survey-forms/` ships with the rest of the lab. Do not edit only the
+  instance copies; the next deploy will overwrite them.
 
 ## How each form works
 
@@ -40,12 +28,24 @@ see the `ai-day-reports` skill for which list and the exact field mapping.
 
 Question 1's `options` array in each file is a **fallback only**. On page
 load, before the wizard renders its first question, both forms fetch
-`GET /api/survey/locations` (a new public, unauthenticated, read-only
-route in `app.py`) and - if it returns a non-empty list within 2.5s -
-**replace** Question 1's options with the live, distinct `location` values
-from the `AIAssuranceLab-Classes` table, sorted alphabetically. If the
-fetch fails, times out, or returns nothing, the hardcoded list already in
-the file is used untouched, so the survey can never be blocked by this.
+`GET /api/survey/locations` (a public, unauthenticated, read-only route in
+`app.py`) and - if it returns a non-empty list within 2.5s - **replace**
+Question 1's options with that list. The API maps live class locations
+through `SURVEY_LOCATION_ALIASES` onto the closed SharePoint choice list
+`SHAREPOINT_SURVEY_EVENTS` (Mexico City → Mexico, Washington DC →
+Washington, DC, Ft. Lauderdale → Florida). Names that still do not match
+are dropped and logged, so the form cannot 400. If the fetch fails, times
+out, or returns nothing, the hardcoded list already in the file is used
+untouched. The HTML also maps those aliases on submit, so a cached page
+that still shows "Mexico City" stores "Mexico".
+
+`deploy.sh` copies `survey-forms/pre.html` and `post.html` to
+`/var/www/html/survey/` on every deploy. Editing only the instance files
+will be overwritten on the next deploy.
+
+When you add a new city: put the SharePoint choice on both survey lists
+first, then add the exact string to `SHAREPOINT_SURVEY_EVENTS` (and an
+alias in `SURVEY_LOCATION_ALIASES` if the class form uses a longer name).
 
 **Known gap, accepted deliberately:** `AIAssuranceLab-Classes` only gets an
 entry for cohorts run through the QR self-registration flow
@@ -88,25 +88,9 @@ the Power Automate flow's field mapping and the reporting skill's
 documentation in the same change, and note the cutover date so historical
 reports built on the old mapping aren't silently reread with the new one.
 
-## How to actually deploy an edit (today - no automation exists yet)
+## How to deploy an edit
 
-There is currently no scripted way to push a change to the live files. Until
-that's built:
-
-1. Edit the file here in the repo (for review/history), commit, push as
-   normal.
-2. Manually copy the updated content to the instance via SSM, e.g.:
-   ```bash
-   aws ssm send-command --region us-east-1 \
-     --instance-ids i-02a82951f964e8576 \
-     --document-name "AWS-RunShellScript" \
-     --parameters 'commands=["echo BASE64_CONTENT | base64 -d > /var/www/html/survey/post.html"]'
-   ```
-   (base64-encode the file locally first to avoid shell-escaping the HTML/JS).
-3. Verify via `curl` against the live URL and an `md5sum` comparison against
-   this repo's copy, the same way this import was verified.
-
-A proper fix (discussed 2026-11-11, not yet built): either wire these into
-`deploy.sh` as a second rsync/SSM step, or move the event dropdown's option
-list to pull live from `AIAssuranceLab-Classes` instead of being hand-edited
-at all.
+Edit `survey-forms/pre.html` or `post.html`, commit, push, and run
+`./deploy.sh`. That copies both files onto `/var/www/html/survey/` after
+`git pull`. Students may need a hard refresh if the browser cached the
+old page.

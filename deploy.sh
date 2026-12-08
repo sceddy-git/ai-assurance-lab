@@ -98,7 +98,7 @@ for attempt in $(seq 1 20); do
   sleep 10
 done
 
-DEPLOY_CMD="export HOME=/root; cd $APP_DIR && git -c safe.directory=$APP_DIR pull && venv/bin/python3 -m py_compile app.py && systemctl restart flask-app.service && sleep 3 && systemctl is-active flask-app.service"
+DEPLOY_CMD="export HOME=/root; cd $APP_DIR && git -c safe.directory=$APP_DIR pull && venv/bin/python3 -m py_compile app.py && mkdir -p /var/www/html/survey && cp -f $APP_DIR/survey-forms/pre.html /var/www/html/survey/pre.html && cp -f $APP_DIR/survey-forms/post.html /var/www/html/survey/post.html && systemctl restart flask-app.service && sleep 3 && systemctl is-active flask-app.service"
 
 # Build the --instance-ids argument as a JSON array for send-command
 INSTANCE_IDS_JSON=$(python3 -c "import json,sys; print(json.dumps(sys.argv[1].split()))" "$INSTANCE_IDS")
