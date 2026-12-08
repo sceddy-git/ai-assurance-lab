@@ -17,8 +17,8 @@ from agenticops.gateway import Gateway, PolicyDenied
 from app import (
     BEDROCK_BUSY_MESSAGE,
     _bedrock_is_busy,
-    canonical_survey_location,
 )
+from sharepoint_survey import map_survey_fields
 
 
 class GatewayPolicyTests(unittest.TestCase):
@@ -266,17 +266,38 @@ class ServiceNowAdapterTests(unittest.TestCase):
         self.assertEqual(resolved["incident"]["state"], "Resolved")
 
 
-class SurveyLocationAliasTests(unittest.TestCase):
-    def test_live_class_names_map_to_sharepoint_choices(self):
-        self.assertEqual(canonical_survey_location("Mexico City"), "Mexico")
-        self.assertEqual(canonical_survey_location("Washington DC"), "Washington, DC")
-        self.assertEqual(canonical_survey_location("Ft. Lauderdale"), "Florida")
-        self.assertEqual(canonical_survey_location("Mexico"), "Mexico")
+class SurveySubmitMappingTests(unittest.TestCase):
+    def test_pre_event_keeps_the_class_location(self):
+        fields = map_survey_fields({
+            "survey": "pre-event",
+            "submittedAt": "2026-12-08T21:00:00.000Z",
+            "timezoneOffsetMinutes": 360,
+            "answers": {
+                "event": "Mexico City",
+                "familiarity": 3,
+                "personal_project": "No",
+            },
+        })
+        self.assertEqual(fields["field_3"], "Mexico City")
+        self.assertEqual(fields["field_2"], "pre-event")
+        self.assertEqual(fields["field_4"], "3")
 
-    def test_unknown_city_is_not_offered(self):
-        self.assertIsNone(canonical_survey_location("Guadalajara MX"))
-        self.assertIsNone(canonical_survey_location(""))
-        self.assertIsNone(canonical_survey_location(None))
+    def test_post_event_flags_selected_sessions(self):
+        fields = map_survey_fields({
+            "survey": "post-event",
+            "submittedAt": "2026-12-09T21:00:00.000Z",
+            "timezoneOffsetMinutes": 360,
+            "answers": {
+                "event": "Guadalajara MX",
+                "overall": 5,
+                "valuable_sessions": ["MCP Overview", "ThousandEyes MCP"],
+            },
+        })
+        self.assertEqual(fields["field_3"], "Guadalajara MX")
+        self.assertEqual(fields["field_9"], "1")
+        self.assertEqual(fields["field_13"], "1")
+        self.assertEqual(fields["field_8"], "0")
+        self.assertEqual(fields["field_14"], "MCP Overview, ThousandEyes MCP")
 
 
 class BedrockBusyMessageTests(unittest.TestCase):

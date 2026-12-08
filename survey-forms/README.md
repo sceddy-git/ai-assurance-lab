@@ -15,37 +15,30 @@ AI & MCP Day event.
 
 ## How each form works
 
-Self-contained HTML + vanilla JS, no backend of its own. All questions live
-in a single `QUESTIONS` array near the top of the `<script>` block - each
-entry is `{id, type, title, options/low/high/descriptors, required, ...}`
-depending on `type` (`dropdown`, `rating`, `text`, `multi`, `choice`,
-`scale_desc`). On submit, the whole set of answers is POSTed as JSON straight
-to a hardcoded Power Automate webhook URL (`WEBHOOK_URL` near the top of the
-script), which writes the response into the corresponding SharePoint List -
-see the `ai-day-reports` skill for which list and the exact field mapping.
+Self-contained HTML + vanilla JS. All questions live in a single `QUESTIONS`
+array near the top of the `<script>` block. On submit, the answers are POSTed
+as JSON to `/api/survey/submit` on this lab. Flask writes the item into the
+matching SharePoint list (`AI Day pre event survey` / `AI Day Post event
+survey`) with the class location stored as-is in `field_3`. The old Power
+Automate HTTP triggers rejected new city names against a closed enum; do not
+point these pages back at those webhooks. See the `ai-day-reports` skill for
+the field mapping.
 
 ## Question 1 (event location) is now synced to the platform (2026-11-11)
 
 Question 1's `options` array in each file is a **fallback only**. On page
-load, before the wizard renders its first question, both forms fetch
-`GET /api/survey/locations` (a public, unauthenticated, read-only route in
-`app.py`) and - if it returns a non-empty list within 2.5s - **replace**
-Question 1's options with that list. The API maps live class locations
-through `SURVEY_LOCATION_ALIASES` onto the closed SharePoint choice list
-`SHAREPOINT_SURVEY_EVENTS` (Mexico City → Mexico, Washington DC →
-Washington, DC, Ft. Lauderdale → Florida). Names that still do not match
-are dropped and logged, so the form cannot 400. If the fetch fails, times
-out, or returns nothing, the hardcoded list already in the file is used
-untouched. The HTML also maps those aliases on submit, so a cached page
-that still shows "Mexico City" stores "Mexico".
+load, both forms fetch `GET /api/survey/locations` and - if it returns a
+non-empty list within 2.5s - **replace** Question 1's options with the live
+class `location` values, unchanged. Creating a class is what adds a city to
+the survey. If the fetch fails, times out, or returns nothing, the hardcoded
+list already in the file is used.
 
 `deploy.sh` copies `survey-forms/pre.html` and `post.html` to
 `/var/www/html/survey/` on every deploy. Editing only the instance files
 will be overwritten on the next deploy.
 
-When you add a new city: put the SharePoint choice on both survey lists
-first, then add the exact string to `SHAREPOINT_SURVEY_EVENTS` (and an
-alias in `SURVEY_LOCATION_ALIASES` if the class form uses a longer name).
+When you add a new city: create the class with that location. No SharePoint
+choice or alias list to maintain.
 
 **Known gap, accepted deliberately:** `AIAssuranceLab-Classes` only gets an
 entry for cohorts run through the QR self-registration flow

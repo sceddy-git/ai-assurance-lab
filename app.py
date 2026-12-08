@@ -32,6 +32,7 @@ from urllib.parse import urlencode, parse_qs
 from urllib.request import urlopen
 
 from flask import Flask, render_template, session, request, redirect, url_for, jsonify, send_file, Response, stream_with_context, make_response
+import sharepoint_survey
 from flask_cors import CORS
 import requests
 import boto3
@@ -3147,7 +3148,6 @@ def admin_classes():
         te_admin_configured=thousandeyes_admin.is_org_token(_get_te_admin_token()),
         te_admin_org_name=thousandeyes_admin.REQUIRED_ORG_NAME,
         workshops_enabled=_workshops_enabled(),
-        survey_event_locations=SHAREPOINT_SURVEY_EVENTS,
     )
 
 
@@ -3195,7 +3195,15 @@ def api_create_class():
     try:
         create_class(class_id, name, location, class_date, join_token, user_email, track=track)
         join_url = f"{APP_URL}/join/{join_token}"
-        return jsonify({'status': 'success', 'class_id': class_id, 'join_url': join_url, 'track': track})
+        # The class location is the survey event name. SharePoint stores it as
+        # plain text, so creating the class is enough for future submits.
+        return jsonify({
+            'status': 'success',
+            'class_id': class_id,
+            'join_url': join_url,
+            'track': track,
+            'survey_event': location,
+        })
     except Exception as e:
         logger.error(f"Error creating class: {str(e)}")
         return jsonify({'error': str(e)}), 500
@@ -3438,90 +3446,76 @@ def _join_rate_limited(ip: str) -> bool:
     return len(attempts) > _JOIN_RATE_LIMIT
 
 
-# SharePoint lists "AI Day pre event survey" and "AI Day Post event survey"
-# store Question 1 in field_3 as a closed choice. A live class location that
-# is not in this set (for example "Mexico City") makes Power Automate return
-# HTTP 400 and the student sees "We could not send your response."
-SHAREPOINT_SURVEY_EVENTS = (
-    "Argentina",
-    "Bangalore",
-    "Brazil",
-    "Brisbane",
-    "Chile",
-    "Delhi",
-    "Florida",
-    "Kansas City",
-    "London",
-    "Melbourne",
-    "Mexico",
-    "Mumbai",
-    "Paris",
-    "Sydney",
-    "Washington, DC",
-)
-SURVEY_LOCATION_ALIASES = {
-    "Mexico City": "Mexico",
-    "Ft. Lauderdale": "Florida",
-    "South Florida": "Florida",
-    "Washington DC": "Washington, DC",
-}
+_survey_submit_attempts: Dict[str, list] = {}
+_SURVEY_SUBMIT_RATE_LIMIT = 80
+_SURVEY_SUBMIT_WINDOW_SECS = 3600
 
 
-def canonical_survey_location(location):
-    """Map a class location to a SharePoint event choice, or None if it
-    cannot be submitted without a 400."""
-    loc = (location or "").strip()
-    if not loc:
-        return None
-    mapped = SURVEY_LOCATION_ALIASES.get(loc, loc)
-    if mapped in SHAREPOINT_SURVEY_EVENTS:
-        return mapped
-    return None
+def _survey_submit_rate_limited(ip: str) -> bool:
+    now = time.time()
+    attempts = [
+        t for t in _survey_submit_attempts.get(ip, [])
+        if now - t < _SURVEY_SUBMIT_WINDOW_SECS
+    ]
+    attempts.append(now)
+    _survey_submit_attempts[ip] = attempts
+    return len(attempts) > _SURVEY_SUBMIT_RATE_LIMIT
 
 
 @app.route('/api/survey/locations', methods=['GET'])
 def api_survey_locations():
     """
-    Public, read-only, unauthenticated: event names the survey can submit
-    without SharePoint rejecting the choice. Live class locations are mapped
-    through SURVEY_LOCATION_ALIASES onto SHAREPOINT_SURVEY_EVENTS; names that
-    still do not match (for example a new city not yet added as a SharePoint
-    choice) are dropped so the form cannot 400.
+    Public, read-only, unauthenticated: live class locations, as typed on
+    the class form. Question 1 of the pre/post survey uses this list as-is.
 
     Only the `location` field is read from Classes - nothing else (no
-    join_token, no internal ids) is exposed. No rate limiting: cheap scan
-    of a tiny table, served to a page visited a few thousand times across
-    the whole roadshow.
+    join_token, no internal ids) is exposed.
     """
     try:
         classes = list_classes()
-        raw = {
+        locations = sorted({
             (c.get('location') or '').strip()
             for c in classes
             if (c.get('location') or '').strip()
-        }
-        locations = sorted({
-            mapped for loc in raw
-            if (mapped := canonical_survey_location(loc))
         })
-        dropped = sorted(loc for loc in raw if canonical_survey_location(loc) is None)
-        if dropped:
-            logger.warning(
-                "Survey locations dropped; add a SharePoint event choice "
-                "and a SURVEY_LOCATION_ALIASES entry: %s",
-                dropped,
-            )
         return jsonify({
             'status': 'success',
             'locations': locations,
-            'dropped': dropped,
         })
     except Exception as e:
         logger.error(f"Error listing survey locations: {e}")
-        # Best-effort - the survey page falls back to its own hardcoded
-        # list on any non-200/fetch error, so failing here never breaks
-        # the survey itself.
         return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/survey/submit', methods=['POST'])
+def api_survey_submit():
+    """Anonymous survey ingest. Writes the class location as-is to SharePoint.
+
+    The old Power Automate HTTP triggers reject event names that are not in
+    a closed enum. SharePoint field_3 is plain text, so the lab writes the
+    item directly.
+    """
+    ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0].strip()
+    if ip and _survey_submit_rate_limited(ip):
+        return jsonify({'error': 'Too many submissions from this network. Try again shortly.'}), 429
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({'error': 'Expected a JSON survey payload'}), 400
+    survey_id = (payload.get('survey') or '').strip()
+    if survey_id not in ('pre-event', 'post-event'):
+        return jsonify({'error': 'Unknown survey'}), 400
+    answers = payload.get('answers') or {}
+    if not isinstance(answers, dict) or not (answers.get('event') or '').strip():
+        return jsonify({'error': 'Event location is required'}), 400
+    if not sharepoint_survey.survey_write_configured():
+        logger.error("Survey submit rejected: SharePoint Graph credentials are not configured")
+        return jsonify({'error': 'Survey storage is not configured'}), 503
+    try:
+        result = sharepoint_survey.create_survey_item(payload)
+        return jsonify({'status': 'success', 'event': result.get('event')})
+    except Exception:
+        logger.exception("Survey submit failed")
+        return jsonify({'error': 'Could not store the survey response'}), 502
 
 
 @app.route('/join/<join_token>', methods=['GET'])

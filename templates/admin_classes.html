@@ -125,8 +125,8 @@
             <div class="section">
                 <h2><span class="icon">➕</span> Schedule a New Class</h2>
                 <div class="help-text">
-                    Give the class a name, date, and location. Location should be one of the survey
-                    event names (Mexico, not Mexico City) or the pre/post survey will fail with HTTP 400.
+                    Give the class a name, date, and location. The location is what students pick
+                    on the pre/post survey — type it the way you want it stored (Mexico City, Guadalajara MX).
                     You'll get a QR code students can scan to self-register - no proctor action needed per student.
                     {% if workshops_enabled %}
                     Track defaults to <b>AI Day</b>. Only pick a workshop when you intend to run simulated telemetry.
@@ -135,12 +135,7 @@
                 <div class="single-add-form">
                     <input type="text" id="className" name="name" placeholder="Class name (e.g. AI Assurance Lab - Sept cohort)" required>
                     <input type="date" id="classDate" name="class_date">
-                    <input type="text" id="classLocation" name="location" list="surveyEventLocations" placeholder="Location (survey event name)" autocomplete="off">
-                    <datalist id="surveyEventLocations">
-                        {% for loc in survey_event_locations %}
-                        <option value="{{ loc }}"></option>
-                        {% endfor %}
-                    </datalist>
+                    <input type="text" id="classLocation" name="location" placeholder="Location (e.g. Mexico City)" autocomplete="off">
                     {% if workshops_enabled %}
                     <select id="classTrack" name="track" aria-label="Class track">
                         <option value="aiday" selected>AI Day</option>

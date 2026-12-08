@@ -214,7 +214,7 @@ button.nav{
    While it is left as the placeholder below, the form runs in demo
    mode: nothing is sent, and the payload is logged to the console.
 ---------------------------------------------------------------- */
-var WEBHOOK_URL = "https://cb3b981f4b1d4fbbac05f7ab28fea0.69.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/28/workflows/2b9bf02afdc2434cb18955883e93f783/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=IRLjHiqZBuykZVfQGfEwtdLmg3bkbIeKJhYnev6tIyI";
+var WEBHOOK_URL = "/api/survey/submit";
 var SURVEY_ID   = "pre-event";
 
 var QUESTIONS = [
@@ -495,23 +495,10 @@ document.addEventListener('keydown', function(e){
   }
 });
 
-/* SharePoint's event column is a closed choice list of the original
-   roadshow names. Live class locations from /api/survey/locations use
-   newer labels (Mexico City, Washington DC, Ft. Lauderdale) and a 400
-   from the Power Automate webhook is SharePoint rejecting the choice. */
-var EVENT_ALIASES = {
-  "Mexico City": "Mexico",
-  "Ft. Lauderdale": "Florida",
-  "Washington DC": "Washington, DC"
-};
-function canonicalEvent(v){
-  return EVENT_ALIASES[v] || v;
-}
-
 function payload(){
   var responses = QUESTIONS.map(function(q){
     var raw = answers[q.id] === undefined ? null : answers[q.id];
-    var o = { id:q.id, question:q.title, type:q.type, answer: q.id === "event" ? canonicalEvent(raw) : raw };
+    var o = { id:q.id, question:q.title, type:q.type, answer: raw };
     if (q.followUp) o.followUp = { id:q.followUp.id, question:q.followUp.label, answer: answers[q.followUp.id] || null };
     return o;
   });
