@@ -72,10 +72,13 @@
                monitors, which looked disconnected/broken rather than
                "using the full window" in any useful way. */
             max-width: 1400px;
+            width: 100%;
             margin: 0 auto;
             display: flex;
             justify-content: space-between;
-            align-items: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 10px 24px;
         }
 
         .header-brand {
@@ -159,12 +162,17 @@
         .header-right {
             display: flex;
             align-items: center;
-            gap: 20px;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            min-width: 0;
+            margin-left: auto;
         }
 
         .service-status {
             display: flex;
-            gap: 18px;
+            flex-wrap: wrap;
+            gap: 8px 14px;
             font-size: 12px;
             color: var(--text-secondary);
         }
@@ -201,6 +209,7 @@
 
         .header-links {
             display: flex;
+            flex-wrap: wrap;
             gap: 6px;
         }
 
@@ -1128,11 +1137,6 @@
 
         /* Responsive */
         @media (max-width: 1024px) {
-            .sidebar,
-            .main.info-collapsed .sidebar {
-                display: none;
-            }
-
             .main.guide-open .guide-sidebar {
                 display: none;
             }
@@ -1201,6 +1205,10 @@
                         </select>
                     </label>
                     {% endif %}
+                    <div class="header-links">
+                        <a href="#" id="guideToggle" onclick="toggleGuide(event)">📘 Lab Guide</a>
+                        <a href="#" id="infoToggle" onclick="toggleInfoSidebar(event)">ℹ️ Session Info</a>
+                    </div>
                     </div>
                 </div>
                 <div class="header-right">
@@ -1250,8 +1258,6 @@
                         {% endif %}
                     </div>
                     <div class="header-links">
-                        <a href="#" id="guideToggle" onclick="toggleGuide(event)">📘 Lab Guide</a>
-                        <a href="#" id="infoToggle" onclick="toggleInfoSidebar(event)">ℹ️ Session Info</a>
                         <a href="#" id="newChatLink" onclick="clearChatHistory(event)" title="Start a new chat (your current conversation is saved under Past Chats)">🗑️ New Chat</a>
                         <div class="past-chats-dropdown" id="pastChatsDropdown">
                             <a href="#" id="pastChatsToggle" onclick="togglePastChatsDropdown(event)" title="Return to a previous chat session">🕑 Past Chats</a>
